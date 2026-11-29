@@ -8,6 +8,14 @@ use Illuminate\Http\Request;
 
 class LeaveRequestController extends BaseController
 {
+    // الموافقة/الرفض/الاستفسار: بس الأدمن أو اللي عنده صلاحية "اعتماد" على الإجازات
+    private function denyUnlessApprover(Request $request): ?JsonResponse
+    {
+        $user = $request->user();
+        if ($user->isAdmin() || $user->hasPermission('leave_requests', 'approve')) return null;
+        return $this->error('ما عندك صلاحية اعتماد الإجازات', 403);
+    }
+
     // GET /api/leave-requests/export?from=&to= — كل الطلبات اللي بتتقاطع مع الفترة، بدون تقسيم صفحات
     public function export(Request $request): JsonResponse
     {
@@ -29,7 +37,7 @@ class LeaveRequestController extends BaseController
         $user  = $request->user();
         $query = LeaveRequest::with(['employee:id,full_name,employee_number','leaveType:id,name']);
 
-        if (!$user->hasPermission('leave_requests','approve')) {
+        if (!$user->isAdmin() && !$user->hasPermission('leave_requests','approve')) {
             $query->where('employee_id', $user->id);
         }
 
@@ -107,6 +115,7 @@ class LeaveRequestController extends BaseController
 
     public function managerApprove(Request $request, int $id): JsonResponse
     {
+        if ($deny = $this->denyUnlessApprover($request)) return $deny;
         $request->validate(['notes' => 'nullable|string']);
         $req = LeaveRequest::whereIn('manager_status', ['قيد الانتظار', 'إرجاع'])->find($id);
         if (!$req) return $this->error('لا يمكن الموافقة على هذا الطلب بحالته الحالية', 422);
@@ -120,6 +129,7 @@ class LeaveRequestController extends BaseController
 
     public function managerReject(Request $request, int $id): JsonResponse
     {
+        if ($deny = $this->denyUnlessApprover($request)) return $deny;
         $request->validate(['notes' => 'required|string']);
         $req = LeaveRequest::findOrFail($id);
         $req->rejectByManager($request->user()->id, $request->notes);
@@ -129,6 +139,7 @@ class LeaveRequestController extends BaseController
 
     public function managerInquire(Request $request, int $id): JsonResponse
     {
+        if ($deny = $this->denyUnlessApprover($request)) return $deny;
         $request->validate(['notes' => 'required|string']);
         $req = LeaveRequest::findOrFail($id);
         $req->returnByManager($request->user()->id, $request->notes);
@@ -139,6 +150,7 @@ class LeaveRequestController extends BaseController
 
     public function hrApprove(Request $request, int $id): JsonResponse
     {
+        if ($deny = $this->denyUnlessApprover($request)) return $deny;
         $request->validate(['notes' => 'nullable|string']);
         $req = LeaveRequest::where('manager_status','موافق')
             ->whereIn('hr_status', ['قيد الانتظار', 'إرجاع'])->find($id);
@@ -151,6 +163,7 @@ class LeaveRequestController extends BaseController
 
     public function hrReject(Request $request, int $id): JsonResponse
     {
+        if ($deny = $this->denyUnlessApprover($request)) return $deny;
         $request->validate(['notes' => 'required|string']);
         $req = LeaveRequest::findOrFail($id);
         $req->rejectByHR($request->user()->id, $request->notes);
@@ -160,6 +173,7 @@ class LeaveRequestController extends BaseController
 
     public function hrInquire(Request $request, int $id): JsonResponse
     {
+        if ($deny = $this->denyUnlessApprover($request)) return $deny;
         $request->validate(['notes' => 'required|string']);
         $req = LeaveRequest::findOrFail($id);
         $req->returnByHR($request->user()->id, $request->notes);

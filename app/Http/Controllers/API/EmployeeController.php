@@ -339,22 +339,17 @@ class EmployeeController extends BaseController
     }
 
     // GET /api/employees/{id}/leave-balances
-    public function leaveBalances(int $id): JsonResponse
+    public function leaveBalances(Request $request, int $id): JsonResponse
     {
-        $balances = LeaveBalance::with('leaveType')
-            ->where('employee_id', $id)
-            ->where('year', now()->year)
-            ->get()
-            ->map(fn($b) => [
-                'type'           => $b->leaveType->name,
-                'total_days'     => $b->total_days === 999 ? '∞' : $b->total_days,
-                'used_days'      => $b->used_days,
-                'remaining_days' => $b->remaining_days === 999 ? '∞' : $b->remaining_days,
-                'usage_pct'      => $b->usage_percentage,
-                'is_low'         => $b->isLow(),
-            ]);
-
-        return $this->success($balances);
+        $user = $request->user();
+        // الموظف بيشوف رصيده، والمدراء/الموارد البشرية بيشوفوا الكل
+        if ($user->id !== $id && !$user->isAdmin()
+            && !$user->hasPermission('leave_requests', 'approve') && !$user->hasPermission('employees', 'view')) {
+            return $this->error('ليس لديك صلاحية', 403);
+        }
+        $employee = Employee::findOrFail($id);
+        $year = (int) ($request->year ?: now()->year);
+        return $this->success(\App\Services\LeaveBalanceService::forEmployee($employee, $year));
     }
 
     // POST /api/employees/send-welcome-emails — إرسال جماعي لكل الموظفين اللي ما وصلهم إيميل بعد

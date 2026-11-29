@@ -208,10 +208,15 @@ class LookupController extends Controller
         $data = $request->validate([
             'name'                => 'required|string|max:100',
             'total_days'          => 'required|integer|min:1',
+            'prorate'             => 'boolean',
+            'deduct_from_type_id' => 'nullable|exists:leave_types,id',
             'requires_attachment' => 'boolean',
             'is_active'           => 'boolean',
         ]);
         $data['is_active'] = $data['is_active'] ?? true;
+        if (!empty($data['deduct_from_type_id']) && LeaveType::whereKey($data['deduct_from_type_id'])->whereNotNull('deduct_from_type_id')->exists()) {
+            return response()->json(['status' => false, 'message' => 'النوع المختار هو نفسه بينخصم من نوع تاني — اختار نوع إله رصيد مستقل'], 422);
+        }
         return response()->json(['status' => true, 'data' => LeaveType::create($data)], 201);
     }
 
@@ -221,9 +226,18 @@ class LookupController extends Controller
         $data = $request->validate([
             'name'                => 'required|string|max:100',
             'total_days'          => 'required|integer|min:1',
+            'prorate'             => 'boolean',
+            'deduct_from_type_id' => 'nullable|exists:leave_types,id|not_in:' . $id,
             'requires_attachment' => 'boolean',
             'is_active'           => 'boolean',
         ]);
+        // ما بينفع ينخصم من نوع هو نفسه بينخصم من نوع تالت (سلسلة)
+        if (!empty($data['deduct_from_type_id']) && LeaveType::whereKey($data['deduct_from_type_id'])->whereNotNull('deduct_from_type_id')->exists()) {
+            return response()->json(['status' => false, 'message' => 'النوع المختار هو نفسه بينخصم من نوع تاني — اختار نوع إله رصيد مستقل'], 422);
+        }
+        if (!empty($data['deduct_from_type_id']) && LeaveType::where('deduct_from_type_id', $id)->exists()) {
+            return response()->json(['status' => false, 'message' => 'في أنواع بتنخصم من هالنوع — ما بينفع يصير هو كمان منخصم من نوع تاني'], 422);
+        }
         $type->update($data);
         return response()->json(['status' => true, 'data' => $type]);
     }

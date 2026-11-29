@@ -2,7 +2,8 @@
 
 namespace App\Http\Controllers\API;
 
-use App\Models\{LeaveRequest, NotificationLog};
+use App\Models\{Employee, LeaveRequest, NotificationLog};
+use App\Services\LeaveBalanceService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -30,6 +31,37 @@ class LeaveRequestController extends BaseController
         }
 
         return $this->success($query->orderBy('from_date')->get());
+    }
+
+    // GET /api/leave-requests/balances?year=2026 — رصيد كل الموظفين (للمدراء والموارد البشرية بس)
+    public function balances(Request $request): JsonResponse
+    {
+        if ($deny = $this->denyUnlessApprover($request)) return $deny;
+        $year  = (int) ($request->year ?: now()->year);
+        $types = LeaveBalanceService::balanceTypes();
+
+        $requests = LeaveRequest::where('final_status', 'معتمدة')
+            ->whereDate('from_date', '<=', "{$year}-12-31")->whereDate('to_date', '>=', "{$year}-01-01")
+            ->orderBy('from_date')->get()->groupBy('employee_id');
+
+        $employees = Employee::active()->with('department:id,name')->orderBy('full_name')
+            ->get(['id', 'full_name', 'employee_number', 'department_id', 'job_title', 'hire_date'])
+            ->map(fn (Employee $e) => [
+                'id'              => $e->id,
+                'full_name'       => $e->full_name,
+                'employee_number' => $e->employee_number,
+                'department'      => $e->department?->name,
+                'job_title'       => $e->job_title,
+                'hire_date'       => $e->hire_date ? \Carbon\Carbon::parse($e->hire_date)->toDateString() : null,
+                'balances'        => LeaveBalanceService::forEmployee($e, $year, $types, $requests->get($e->id, collect())),
+            ]);
+
+        return $this->success([
+            'year'      => $year,
+            'weekend'   => LeaveBalanceService::weekend(),
+            'types'     => $types->map(fn ($t) => ['id' => $t->id, 'name' => $t->name, 'total_days' => $t->total_days, 'prorate' => $t->prorate])->values(),
+            'employees' => $employees,
+        ]);
     }
 
     public function index(Request $request): JsonResponse
@@ -84,11 +116,12 @@ class LeaveRequestController extends BaseController
         unset($data['employee_id']);
 
         $employee = $onBehalf ? \App\Models\Employee::findOrFail($request->employee_id) : $user;
-        $balance  = $employee->getLeaveBalance($data['leave_type_id']);
-        $days     = LeaveRequest::calcDays($data['from_date'], $data['to_date']);
+        $days      = LeaveRequest::calcDays($data['from_date'], $data['to_date']);
+        $remaining = LeaveBalanceService::remainingFor($employee, (int) $data['leave_type_id'], \Carbon\Carbon::parse($data['from_date'])->year);
 
-        if ($balance && $balance->total_days !== 999 && $balance->remaining_days < $days) {
-            return $this->error("الرصيد غير كافٍ، متبقي {$balance->remaining_days} يوم فقط", 422);
+        // المرضية بتنقبل حتى لو خلص الرصيد (وبيبين التجاوز بصفحة الرصيد) — الباقي بيتوقف
+        if ($remaining !== null && $remaining < $days && !$isSick) {
+            return $this->error("الرصيد غير كافٍ، متبقي {$remaining} يوم وطلبت {$days} يوم (أيام عمل)", 422);
         }
 
         if ($request->hasFile('attachment')) {

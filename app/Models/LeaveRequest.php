@@ -43,10 +43,10 @@ class LeaveRequest extends Model
 
     // ---- Helpers ----
 
-    // حساب عدد الأيام تلقائياً
+    // حساب عدد الأيام تلقائياً — أيام العمل بس (العطلة الأسبوعية ما بتنحسب من الرصيد)
     public static function calcDays(string $from, string $to): int
     {
-        return \Carbon\Carbon::parse($from)->diffInDays(\Carbon\Carbon::parse($to)) + 1;
+        return \App\Services\LeaveBalanceService::countWorkingDays($from, $to);
     }
 
     // اعتماد المدير — يُحوّل لـ HR تلقائياً

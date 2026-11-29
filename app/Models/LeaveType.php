@@ -8,8 +8,8 @@ class LeaveType extends Model
 {
     use \App\Support\TracksDeletion;
 
-    protected $fillable = ['name', 'total_days', 'requires_attachment', 'is_active'];
-    protected $casts    = ['requires_attachment' => 'boolean', 'is_active' => 'boolean'];
+    protected $fillable = ['name', 'total_days', 'prorate', 'deduct_from_type_id', 'requires_attachment', 'is_active'];
+    protected $casts    = ['requires_attachment' => 'boolean', 'is_active' => 'boolean', 'prorate' => 'boolean'];
 
     public function leaveRequests(): HasMany  { return $this->hasMany(LeaveRequest::class); }
     public function leaveBalances(): HasMany  { return $this->hasMany(LeaveBalance::class); }

@@ -61,7 +61,7 @@ class LeaveBalanceService
             return ['days' => $base, 'unlimited' => false, 'prorated' => false, 'explain' => null];
         }
         if ($hire->gt($yearEnd)) {
-            return ['days' => 0.0, 'unlimited' => false, 'prorated' => true, 'explain' => 'تاريخ التعاقد بعد هالسنة'];
+            return ['days' => 0.0, 'unlimited' => false, 'prorated' => true, 'explain' => 'تاريخ الالتحاق بعد هالسنة'];
         }
 
         $daysInService = (int) $hire->diffInDays($yearEnd);
@@ -70,7 +70,7 @@ class LeaveBalanceService
         $fmt  = fn ($n) => rtrim(rtrim(number_format($n, 2, '.', ''), '0'), '.');
         return [
             'days' => $days, 'unlimited' => false, 'prorated' => true,
-            'explain' => "من تاريخ التعاقد {$hire->format('d/m/Y')} لآخر السنة = {$daysInService} يوم × ({$fmt($base)} ÷ 365) = {$fmt(round($raw, 2))} ≈ {$fmt($days)} يوم",
+            'explain' => "من تاريخ الالتحاق {$hire->format('d/m/Y')} لآخر السنة = {$daysInService} يوم × ({$fmt($base)} ÷ 365) = {$fmt(round($raw, 2))} ≈ {$fmt($days)} يوم",
         ];
     }
 

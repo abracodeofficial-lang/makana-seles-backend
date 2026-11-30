@@ -218,7 +218,7 @@ class EmployeeController extends BaseController
         }
         $employee = Employee::findOrFail($id);
         $data = $request->validate([
-            'hire_date' => 'nullable|date_format:Y-m-d|after_or_equal:1990-01-01|before_or_equal:' . today()->addYear()->toDateString(),
+            'hire_date' => 'bail|nullable|date_format:Y-m-d|after_or_equal:1950-01-01|before_or_equal:' . today()->addYear()->toDateString(),
         ], [
             'hire_date.date_format'     => 'تاريخ الالتحاق غير صحيح',
             'hire_date.after_or_equal'  => 'تاريخ الالتحاق قديم كتير',

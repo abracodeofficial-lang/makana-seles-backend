@@ -141,7 +141,8 @@ class LeaveRequestController extends BaseController
         if ($archive) {
             $req->approveByManager($user->id, 'أرشفة من الإدارة');
             $req->refresh()->approveByHR($user->id, 'أرشفة من الإدارة');
-            if ($employee->id !== $user->id) {
+            // silent: استيراد جماعي من الإكسل بدون ما ينضرب الموظف بعشرات الإشعارات
+            if ($employee->id !== $user->id && !$request->boolean('silent')) {
                 NotificationLog::send($employee->id, "تم تسجيل {$typeName} بسجلك",
                     "سجّل {$user->full_name} {$typeName} معتمدة من {$data['from_date']} إلى {$data['to_date']} (أرشفة)", 'معلومة', '/leaves');
             }

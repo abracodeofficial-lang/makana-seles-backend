@@ -77,7 +77,7 @@ class EmployeeController extends BaseController
             'job_title'        => 'nullable|string',
             'contract_type_id' => 'nullable|exists:contract_types,id',
             'shift_id'         => 'nullable|exists:shifts,id',
-            'hire_date'        => 'nullable|date',
+            'hire_date'        => 'bail|nullable|date|after_or_equal:1950-01-01|before_or_equal:' . today()->addYear()->toDateString(),
             // خطوة 3 — اختيارية
             'basic_salary'        => 'nullable|numeric|min:0',
             'housing_allowance'   => 'nullable|numeric|min:0',
@@ -110,6 +110,8 @@ class EmployeeController extends BaseController
             'contract_type_id.exists'     => 'نوع التعاقد المختار غير موجود',
             'shift_id.exists'             => 'الشفت المختار غير موجود',
             'hire_date.date'              => 'تاريخ الالتحاق غير صحيح',
+            'hire_date.after_or_equal'    => 'تاريخ الالتحاق قديم كتير',
+            'hire_date.before_or_equal'   => 'تاريخ الالتحاق بعيد بالمستقبل',
             // المعلومات المالية
             'basic_salary.numeric'        => 'الراتب الأساسي يجب أن يكون رقماً',
             'basic_salary.min'            => 'الراتب الأساسي لا يمكن أن يكون سالباً',
@@ -182,7 +184,7 @@ class EmployeeController extends BaseController
             'job_title'        => 'nullable|string',
             'contract_type_id' => 'nullable|exists:contract_types,id',
             'shift_id'         => 'nullable|exists:shifts,id',
-            'hire_date'        => 'nullable|date',
+            'hire_date'        => 'bail|nullable|date|after_or_equal:1950-01-01|before_or_equal:' . today()->addYear()->toDateString(),
         ], [
             'full_name.required'      => 'الاسم الكامل مطلوب',
             'full_name.max'           => 'الاسم لا يتجاوز 255 حرفاً',
@@ -195,6 +197,8 @@ class EmployeeController extends BaseController
             'marital_status.required' => 'الحالة الاجتماعية مطلوبة',
             'marital_status.in'       => 'الحالة الاجتماعية يجب أن تكون: أعزب، متزوج، مطلق، أو أرمل',
             'hire_date.date'          => 'تاريخ الالتحاق غير صحيح',
+            'hire_date.after_or_equal'  => 'تاريخ الالتحاق قديم كتير',
+            'hire_date.before_or_equal' => 'تاريخ الالتحاق بعيد بالمستقبل',
         ]);
 
         $employee->update($data);

@@ -103,7 +103,10 @@ class LeaveBalanceService
             $balanceTypeId = $reqType?->deduct_from_type_id ?: $r->leave_type_id;
             $from = Carbon::parse($r->from_date)->max($yStart);
             $to   = Carbon::parse($r->to_date)->min($yEnd);
-            foreach (self::workingDates($from, $to) as $d) {
+            $dates = self::workingDates($from, $to);
+            // طلب على يوم عطلة بس (مثلاً جمعة) بينحسب يوم واحد — نفس calcDays
+            if (!$dates && $from->lte($to)) $dates = [$from->copy()->startOfDay()];
+            foreach ($dates as $d) {
                 $daysByType[$balanceTypeId][] = [
                     'date'           => $d->toDateString(),
                     'weekday'        => self::WEEKDAYS[$d->dayOfWeek],

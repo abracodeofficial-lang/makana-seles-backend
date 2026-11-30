@@ -173,6 +173,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('{id}/documents',           [EmployeeController::class, 'uploadDocument']);
         Route::delete('{id}/documents/{docId}', [EmployeeController::class, 'deleteDocument']);
         Route::get('{id}/leave-balances',       [EmployeeController::class, 'leaveBalances']);
+        Route::patch('{id}/hire-date',          [EmployeeController::class, 'updateHireDate']);
         Route::patch('{id}/permission-group',   [EmployeePermissionController::class, 'updateGroup']);
         Route::get('{id}/permissions',          [EmployeePermissionController::class, 'show']);
         Route::put('{id}/permissions',          [EmployeePermissionController::class, 'update']);

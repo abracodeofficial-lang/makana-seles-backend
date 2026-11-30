@@ -53,7 +53,7 @@ class AuditTrail
         'update_notes' => 'تحديث حالة الطلب', 'follow_up_date' => 'تاريخ المتابعة', 'visit_date' => 'تاريخ الزيارة', 'visit_time' => 'وقت الزيارة', 'visit_status' => 'حالة الزيارة',
         'lead_id' => 'المهتم', 'property_id' => 'العقار', 'assigned_employee_id' => 'الموظف المسؤول', 'properties' => 'العقارات المهتم فيها',
         'employee_id' => 'الموظف', 'employee_number' => 'الرقم الوظيفي', 'national_id' => 'رقم الهوية', 'department_id' => 'القسم', 'job_title' => 'المسمى الوظيفي',
-        'contract_type_id' => 'نوع العقد', 'shift_id' => 'الوردية', 'hire_date' => 'تاريخ التعيين', 'basic_salary' => 'الراتب الأساسي', 'marital_status' => 'الحالة الاجتماعية',
+        'contract_type_id' => 'نوع العقد', 'shift_id' => 'الوردية', 'hire_date' => 'تاريخ الالتحاق', 'basic_salary' => 'الراتب الأساسي', 'marital_status' => 'الحالة الاجتماعية',
         'housing_allowance' => 'بدل السكن', 'transport_allowance' => 'بدل النقل', 'phone_allowance' => 'بدل الهاتف', 'other_allowances' => 'بدلات أخرى',
         'commission_rate' => 'نسبة العمولة', 'min_sales_target' => 'هدف المبيعات', 'permission_groups' => 'مجموعات الصلاحيات',
         'date' => 'التاريخ', 'check_in' => 'الحضور', 'check_out' => 'الانصراف', 'worked_hours' => 'ساعات العمل', 'late_minutes' => 'دقائق التأخير', 'daily_update' => 'التحديث اليومي',

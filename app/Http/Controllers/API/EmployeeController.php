@@ -109,7 +109,7 @@ class EmployeeController extends BaseController
             'job_title.string'            => 'المسمى الوظيفي يجب أن يكون نصاً',
             'contract_type_id.exists'     => 'نوع التعاقد المختار غير موجود',
             'shift_id.exists'             => 'الشفت المختار غير موجود',
-            'hire_date.date'              => 'تاريخ التعيين غير صحيح',
+            'hire_date.date'              => 'تاريخ الالتحاق غير صحيح',
             // المعلومات المالية
             'basic_salary.numeric'        => 'الراتب الأساسي يجب أن يكون رقماً',
             'basic_salary.min'            => 'الراتب الأساسي لا يمكن أن يكون سالباً',
@@ -194,7 +194,7 @@ class EmployeeController extends BaseController
             'address.required'        => 'العنوان مطلوب',
             'marital_status.required' => 'الحالة الاجتماعية مطلوبة',
             'marital_status.in'       => 'الحالة الاجتماعية يجب أن تكون: أعزب، متزوج، مطلق، أو أرمل',
-            'hire_date.date'          => 'تاريخ التعيين غير صحيح',
+            'hire_date.date'          => 'تاريخ الالتحاق غير صحيح',
         ]);
 
         $employee->update($data);
@@ -207,6 +207,25 @@ class EmployeeController extends BaseController
         );
 
         return $this->success($employee->fresh('department'), 'تم تحديث بيانات الموظف');
+    }
+
+    // PATCH /api/employees/{id}/hire-date — تعديل تاريخ الالتحاق بس (من صفحة رصيد الإجازات)
+    public function updateHireDate(Request $request, int $id): JsonResponse
+    {
+        $user = $request->user();
+        if (!$user->isAdmin() && !$user->hasPermission('employees', 'edit') && !$user->hasPermission('leave_requests', 'approve')) {
+            return $this->error('ليس لديك صلاحية لتنفيذ هذا الإجراء', 403);
+        }
+        $employee = Employee::findOrFail($id);
+        $data = $request->validate([
+            'hire_date' => 'nullable|date_format:Y-m-d|after_or_equal:1990-01-01|before_or_equal:' . today()->addYear()->toDateString(),
+        ], [
+            'hire_date.date_format'     => 'تاريخ الالتحاق غير صحيح',
+            'hire_date.after_or_equal'  => 'تاريخ الالتحاق قديم كتير',
+            'hire_date.before_or_equal' => 'تاريخ الالتحاق بعيد بالمستقبل',
+        ]);
+        $employee->update(['hire_date' => $data['hire_date'] ?? null]);
+        return $this->success(['hire_date' => $employee->hire_date?->toDateString()], 'تم حفظ تاريخ الالتحاق');
     }
 
     // PATCH /api/employees/{id}/reset-password — إعادة تعيين كلمة مرور الموظف من الأدمن

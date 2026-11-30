@@ -98,8 +98,12 @@ class LeaveRequestController extends BaseController
 
         $type   = \App\Models\LeaveType::find($request->leave_type_id);
         $isSick = $type && str_contains($type->name, 'مرض');
-        // الإجازة المرضية بتنقدّم بعد ما تصير (لحد 30 يوم لورا)، والتقديم بالنيابة لحد 60 يوم
-        $earliest = $onBehalf ? today()->subDays(60) : ($isSick ? today()->subDays(30) : today());
+        $isAdmin = $user->isAdmin();
+        // الأرشفة (تسجيل إجازة قديمة كمعتمدة مباشرة) للأدمن بس
+        $archive = $isAdmin && $request->boolean('archive');
+        // الأدمن: أي تاريخ قديم. المرضية لحد 30 يوم لورا، والتقديم بالنيابة لحد 60 يوم، والباقي من اليوم
+        $earliest = $isAdmin ? \Carbon\Carbon::create(2000, 1, 1)
+            : ($onBehalf ? today()->subDays(60) : ($isSick ? today()->subDays(30) : today()));
 
         $data = $request->validate([
             'employee_id'   => 'nullable|exists:employees,id',
@@ -120,7 +124,7 @@ class LeaveRequestController extends BaseController
         $remaining = LeaveBalanceService::remainingFor($employee, (int) $data['leave_type_id'], \Carbon\Carbon::parse($data['from_date'])->year);
 
         // المرضية بتنقبل حتى لو خلص الرصيد (وبيبين التجاوز بصفحة الرصيد) — الباقي بيتوقف
-        if ($remaining !== null && $remaining < $days && !$isSick) {
+        if ($remaining !== null && $remaining < $days && !$isSick && !$archive) {
             return $this->error("الرصيد غير كافٍ، متبقي {$remaining} يوم وطلبت {$days} يوم (أيام عمل)", 422);
         }
 
@@ -131,8 +135,22 @@ class LeaveRequestController extends BaseController
 
         $data['employee_id'] = $employee->id;
         $req = LeaveRequest::create($data);
-
         $typeName = $type?->name ?? 'إجازة';
+
+        // أرشفة: بتنعتمد فوراً (مدير + HR باسم الأدمن) وبتتحدث الأرصدة والحضور، بدون إشعارات للمعتمدين
+        if ($archive) {
+            $req->approveByManager($user->id, 'أرشفة من الإدارة');
+            $req->refresh()->approveByHR($user->id, 'أرشفة من الإدارة');
+            if ($employee->id !== $user->id) {
+                NotificationLog::send($employee->id, "تم تسجيل {$typeName} بسجلك",
+                    "سجّل {$user->full_name} {$typeName} معتمدة من {$data['from_date']} إلى {$data['to_date']} (أرشفة)", 'معلومة', '/leaves');
+            }
+            $msg = $remaining !== null && $remaining < $days
+                ? "تم تسجيل الإجازة كمعتمدة — تنبيه: تجاوزت الرصيد (كان متبقي {$remaining} يوم)"
+                : 'تم تسجيل الإجازة كمعتمدة (أرشفة)';
+            return $this->success($req->fresh()->load('leaveType'), $msg, 201);
+        }
+
         NotificationLog::sendToApprovers('leave_requests', "طلب {$typeName} جديد",
             $onBehalf
                 ? "قدّم {$user->full_name} عن {$employee->full_name} طلب {$typeName} من {$data['from_date']} إلى {$data['to_date']} — بانتظار الموافقة"

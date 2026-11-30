@@ -124,13 +124,12 @@ class LeaveRequest extends Model
             ->increment('used_days', $this->days_count);
 
         // تحديث سجل الحضور: كل أيام الإجازة → إجازة
-        $current = $this->from_date->copy();
-        while ($current->lte($this->to_date)) {
+        // أيام العمل بس — العطلة الأسبوعية ما إلها سجل حضور
+        foreach (\App\Services\LeaveBalanceService::workingDates($this->from_date, $this->to_date) as $day) {
             Attendance::updateOrCreate(
-                ['employee_id' => $this->employee_id, 'date' => $current->toDateString()],
+                ['employee_id' => $this->employee_id, 'date' => $day->toDateString()],
                 ['status' => 'إجازة', 'source' => 'تلقائي']
             );
-            $current->addDay();
         }
     }
 

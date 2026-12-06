@@ -11,6 +11,8 @@ class LeadController extends BaseController
     private const PRICE_CATEGORIES = ['أقل من 4M', 'بين 4-10M', 'أعلى من 10M'];
     private const DIRECTIONS       = ['شمالية', 'جنوبية', 'شرقية', 'غربية', 'شمالية شرقية', 'شمالية غربية', 'جنوبية شرقية', 'جنوبية غربية', 'وسطى'];
     private const REQUEST_STATUSES = ['مفتوح', 'مغلق'];
+    private const APPLICANT_TYPES  = ['مهتم', 'مشتري', 'مستأجر', 'وسيط', 'وكيل', 'مطور'];
+    private const FOLLOW_UP_STATUSES = ['اليوم', 'قادم', 'متأخر'];
 
     // بيانات العقار اللي بتنعرض مع المهتم: الكود - الحي - المنطقة - السعر - النوع
     private const PROPERTY_SUMMARY      = 'properties:id,property_code,trial_property_code,property_type_id,city_id,neighborhood_id,listed_price';
@@ -47,6 +49,13 @@ class LeadController extends BaseController
         if ($request->neighborhood_id)   $query->where('neighborhood_id', $request->neighborhood_id);
         if ($request->direction)         $query->where('direction', $request->direction);
         if ($request->price_category)    $query->where('price_category', $request->price_category);
+        // حالة المتابعة: اليوم / قادم / متأخر — للطلبات المفتوحة بس (المغلق ما إله متابعة)
+        if (in_array($request->follow_up_status, self::FOLLOW_UP_STATUSES, true)) {
+            $today = now(config('app.business_timezone'))->toDateString();
+            $op = ['اليوم' => '=', 'قادم' => '>', 'متأخر' => '<'][$request->follow_up_status];
+            $query->where(fn($q) => $q->whereNull('request_status')->orWhere('request_status', '!=', 'مغلق'))
+                  ->whereNotNull('follow_up_date')->whereDate('follow_up_date', $op, $today);
+        }
 
         return $query;
     }
@@ -84,6 +93,9 @@ class LeadController extends BaseController
         $byBudget    = $fixed(self::PRICE_CATEGORIES, $countBy('price_category', 'price_category'));
         $byDirection = $fixed(self::DIRECTIONS, $countBy('direction', 'direction'));
         $byStatus    = $fixed(self::REQUEST_STATUSES, $countBy('request_status', 'request_status'));
+        $byApplicant = $fixed(self::APPLICANT_TYPES, $countBy('applicant_type', 'applicant_type'));
+        $byFollowUp  = collect(self::FOLLOW_UP_STATUSES)->map(fn($v) => ['label' => $v,
+            'count' => $this->applyFilters(Lead::query(), new Request(array_merge($request->except(['follow_up_status', 'page']), ['follow_up_status' => $v])))->count()])->values();
 
         $typeCounts = $countBy('property_type_id', 'property_type_id');
         $byType = PropertyType::orderBy('id')->get(['id', 'name', 'is_active'])
@@ -109,6 +121,8 @@ class LeadController extends BaseController
             'by_budget'     => $byBudget,
             'by_direction'  => $byDirection,
             'by_status'     => $byStatus,
+            'by_applicant'  => $byApplicant,
+            'by_follow_up'  => $byFollowUp,
             'by_type'       => $byType,
             'by_operation'  => $byOperation,
             'by_specialist' => $bySpecialist,

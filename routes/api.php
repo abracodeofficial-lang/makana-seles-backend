@@ -294,6 +294,9 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('operation-assignments',         [LookupController::class, 'operationAssignmentsIndex']);
         Route::post('operation-assignments',        [LookupController::class, 'operationAssignmentsStore']);
         Route::delete('operation-assignments/{id}', [LookupController::class, 'operationAssignmentsDestroy']);
+        Route::get('specialist-assignments',         [LookupController::class, 'specialistAssignmentsIndex']);
+        Route::post('specialist-assignments',        [LookupController::class, 'specialistAssignmentsStore']);
+        Route::delete('specialist-assignments/{id}', [LookupController::class, 'specialistAssignmentsDestroy']);
 
         // الشفتات
         Route::get('shifts',         [LookupController::class, 'shiftsIndex']);

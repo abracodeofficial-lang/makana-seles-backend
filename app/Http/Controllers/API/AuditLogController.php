@@ -26,7 +26,7 @@ class AuditLogController extends BaseController
     private const TRASH_TYPES = [
         'Property' => 'properties', 'Owner' => 'owners', 'Lead' => 'leads', 'PropertyDocument' => 'property_documents', 'PropertyImage' => 'property_images',
         'EmployeeDocument' => 'employee_documents', 'ContactList' => 'contact_lists', 'WaCampaign' => 'wa_campaigns', 'City' => 'cities',
-        'Neighborhood' => 'neighborhoods', 'PropertyType' => 'property_types', 'OperationPropertyTypeAssignment' => 'operation_assignments',
+        'Neighborhood' => 'neighborhoods', 'PropertyType' => 'property_types', 'OperationPropertyTypeAssignment' => 'operation_assignments', 'SpecialistPropertyTypeAssignment' => 'specialist_assignments',
         'Shift' => 'shifts', 'LeaveType' => 'leave_types', 'PermissionDuration' => 'permission_durations', 'PermissionGroup' => 'permission_groups',
     ];
 

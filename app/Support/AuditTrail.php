@@ -21,6 +21,7 @@ class AuditTrail
         'UsageType' => 'نوع استخدام', 'PaymentMethod' => 'طريقة دفع', 'Department' => 'قسم', 'ContractType' => 'نوع عقد',
         'Shift' => 'وردية', 'LeaveType' => 'نوع إجازة', 'PermissionDuration' => 'مدة إذن',
         'OperationPropertyTypeAssignment' => 'تخصيص أوبريشن',
+        'SpecialistPropertyTypeAssignment' => 'تخصيص أخصائي',
         'PermissionGroup' => 'مجموعة صلاحيات', 'PermissionGroupPage' => 'صلاحيات صفحة', 'EmployeePermissionOverride' => 'استثناء صلاحية',
         'ContactList' => 'قائمة أرقام', 'WaCampaign' => 'حملة واتساب',
         'PropertyImage' => 'صورة عقار', 'PublishingSetting' => 'إعدادات النشر',

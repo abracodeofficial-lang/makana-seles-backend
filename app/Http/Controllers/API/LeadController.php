@@ -111,7 +111,8 @@ class LeadController extends BaseController
 
         // الأخصائيين: أي حدا انحوّلوله مهتمين
         $spCounts = $countBy('specialist_id', 'broker_employee_id');
-        $spIds = Lead::whereNotNull('broker_employee_id')->distinct()->pluck('broker_employee_id');
+        $spIds = Lead::whereNotNull('broker_employee_id')->distinct()->pluck('broker_employee_id')
+            ->merge(\App\Models\SpecialistPropertyTypeAssignment::pluck('employee_id'))->unique();
         $bySpecialist = Employee::whereIn('id', $spIds)->orderBy('full_name')->get(['id', 'full_name'])
             ->map(fn($e) => ['id' => $e->id, 'label' => $e->full_name, 'count' => (int) ($spCounts[$e->id] ?? 0)])->values();
 

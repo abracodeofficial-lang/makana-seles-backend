@@ -42,6 +42,8 @@ class TrashController extends BaseController
                 'row' => fn($m) => [$m->name, null]],
             'operation_assignments' => ['label' => 'تخصيص الأوبريشن', 'model' => OperationPropertyTypeAssignment::class,
                 'row' => fn($m) => [$m->employee?->full_name ?: '—', $m->propertyType?->name]],
+            'specialist_assignments' => ['label' => 'تخصيص الأخصائيين', 'model' => \App\Models\SpecialistPropertyTypeAssignment::class,
+                'row' => fn($m) => [$m->employee?->full_name ?: '—', $m->propertyType?->name]],
             'shifts' => ['label' => 'الورديات', 'model' => Shift::class,
                 'row' => fn($m) => [$m->name, $join($m->start_time, $m->end_time)]],
             'leave_types' => ['label' => 'أنواع الإجازات', 'model' => LeaveType::class,

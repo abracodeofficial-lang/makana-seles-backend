@@ -153,6 +153,39 @@ class LookupController extends Controller
         return response()->json(['status' => true, 'message' => 'تم الحذف']);
     }
 
+    // ── تخصيص الأخصائيين لأنواع العقارات ──────────────────
+
+    public function specialistAssignmentsIndex()
+    {
+        return response()->json([
+            'status' => true,
+            'data'   => \App\Models\SpecialistPropertyTypeAssignment::with(['employee:id,full_name', 'propertyType:id,name'])->get(),
+        ]);
+    }
+
+    public function specialistAssignmentsStore(Request $request)
+    {
+        $data = $request->validate([
+            'employee_id'      => 'required|exists:employees,id',
+            'property_type_id' => 'required|exists:property_types,id',
+        ], [
+            'employee_id.required'      => 'اختر الأخصائي',
+            'property_type_id.required' => 'اختر نوع العقار',
+        ]);
+        $assignment = \App\Models\SpecialistPropertyTypeAssignment::withTrashed()->firstOrCreate($data);
+        if ($assignment->trashed()) $assignment->restore();
+        return response()->json([
+            'status' => true,
+            'data'   => $assignment->load(['employee:id,full_name', 'propertyType:id,name']),
+        ], 201);
+    }
+
+    public function specialistAssignmentsDestroy(int $id)
+    {
+        \App\Models\SpecialistPropertyTypeAssignment::findOrFail($id)->delete();
+        return response()->json(['status' => true, 'message' => 'تم الحذف']);
+    }
+
     // ── Shifts ───────────────────────────────────────────────
 
     public function shiftsIndex()

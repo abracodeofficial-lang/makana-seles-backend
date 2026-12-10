@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\API;
 
-use App\Models\{Lead, NotificationLog, Employee, Owner, Property, PropertyType, OperationPropertyTypeAssignment};
+use App\Services\LeadRequestService;
+use Illuminate\Support\Facades\DB;
+use App\Models\{Lead, LeadRequestUpdate, NotificationLog, Employee, Owner, Property, PropertyType, OperationPropertyTypeAssignment};
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -152,6 +154,12 @@ class LeadController extends BaseController
             'createdBy','visits.property','visits.assignedEmployee',
             self::PROPERTY_SUMMARY, ...self::PROPERTY_SUMMARY_RELS,
         ])->findOrFail($id);
+        // مهتم ما إله طلبات لسا → ننشئله (طلب لكل عقار مربوط أو طلب عام)
+        if (!$lead->requests()->exists()) {
+            LeadRequestService::ensureRequests($lead, $lead->created_by);
+            LeadRequestService::syncLead($lead);
+        }
+        $lead->setRelation('requests', $lead->requests()->with(LeadRequestController::WITH)->get());
         $lead->follow_up_status_computed = $lead->follow_up_status;
         return $this->success($lead);
     }
@@ -193,8 +201,23 @@ class LeadController extends BaseController
         ], self::TRIAL_DATE_MESSAGES);
         $data['created_by'] = $request->user()->id;
         unset($data['property_ids']);
-        $lead = Lead::create($data);
-        $this->syncProperties($lead, $request->input('property_ids') ?? []);
+        $lead = DB::transaction(function () use ($data, $request) {
+            $lead = Lead::create($data);
+            $this->syncProperties($lead, $request->input('property_ids') ?? []);
+            LeadRequestService::ensureRequests($lead);
+            // أول تحديث بيتسجل على أول طلب باسم اللي أضاف المهتم
+            if (trim((string) ($data['update_notes'] ?? '')) !== '') {
+                $lead->requests()->first()->updates()->create([
+                    'employee_id'         => $request->user()->id,
+                    'type'                => 'note',
+                    'channel'             => in_array($request->input('first_channel'), LeadRequestUpdate::CHANNELS, true) ? $request->input('first_channel') : 'اتصال',
+                    'body'                => trim($data['update_notes']),
+                    'next_follow_up_date' => $data['follow_up_date'] ?? null,
+                ]);
+            }
+            LeadRequestService::syncLead($lead);
+            return $lead;
+        });
         return $this->success($lead->load(['propertyType', 'city', self::PROPERTY_SUMMARY, ...self::PROPERTY_SUMMARY_RELS]), 'تم إضافة المهتم بنجاح', 201);
     }
 
@@ -210,8 +233,14 @@ class LeadController extends BaseController
             'property_ids'   => 'nullable|array',
             'property_ids.*' => 'integer|exists:properties,id',
         ], self::TRIAL_DATE_MESSAGES);
-        $lead->update($request->except(['lead_code', 'created_by', 'property_ids']));
-        if ($request->has('property_ids')) $this->syncProperties($lead, $request->input('property_ids') ?? []);
+        // الحالة والمتابعة والتحديثات والأخصائي صاروا على مستوى الطلب (سجل التحديثات) — ما بينعدّلوا من هون
+        $lead->update($request->except(['lead_code', 'created_by', 'property_ids', 'update_notes', 'update_date', 'follow_up_date',
+            'request_status', 'operation_status', 'specialist_stage', 'agreed_amount', 'broker_employee_id', 'assigned_to_specialist_at']));
+        if ($request->has('property_ids')) {
+            $this->syncProperties($lead, $request->input('property_ids') ?? []);
+            LeadRequestService::ensureRequests($lead);
+        }
+        LeadRequestService::syncLead($lead);
         return $this->success($lead->fresh()->load([self::PROPERTY_SUMMARY, ...self::PROPERTY_SUMMARY_RELS]), 'تم تحديث بيانات المهتم');
     }
 

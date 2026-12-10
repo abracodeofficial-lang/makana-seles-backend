@@ -1,0 +1,209 @@
+<?php
+
+namespace App\Http\Controllers\API;
+
+use App\Models\{Employee, Lead, LeadRequest, LeadRequestUpdate, NotificationLog};
+use App\Services\LeadRequestService as Svc;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+// طلبات المهتم (مهتم × عقار) وسجل تحديثاتها
+class LeadRequestController extends BaseController
+{
+    public const WITH = [
+        'property:id,property_code,trial_property_code,name,property_type_id,city_id,neighborhood_id,listed_price,status',
+        'property.propertyType:id,name', 'property.city:id,name', 'property.neighborhood:id,name',
+        'operationEmployee:id,full_name', 'brokerEmployee:id,full_name', 'handoverEmployee:id,full_name',
+        'updates.employee:id,full_name', 'updates.editor:id,full_name', 'updates.revisions.editor:id,full_name',
+    ];
+
+    private function name(?int $id): string
+    {
+        return $id ? (Employee::withTrashed()->whereKey($id)->value('full_name') ?? '—') : '—';
+    }
+
+    private function done(LeadRequest $r, string $msg): JsonResponse
+    {
+        Svc::syncLead($r->lead);
+        return $this->success($r->fresh()->load(self::WITH), $msg);
+    }
+
+    // POST /api/leads/{id}/requests — طلب جديد لعقار تاني (أو عام بدون عقار)
+    public function store(Request $request, int $leadId): JsonResponse
+    {
+        $lead = Lead::findOrFail($leadId);
+        $data = $request->validate(['property_id' => 'nullable|integer|exists:properties,id'], [
+            'property_id.exists' => 'العقار مش موجود',
+        ]);
+        $pid = $data['property_id'] ?? null;
+        if ($pid && $lead->requests()->where('property_id', $pid)->where('request_status', '!=', 'مغلق')->exists()) {
+            return $this->error('في طلب مفتوح لهاد العقار عند نفس المهتم', 422);
+        }
+        $r = DB::transaction(function () use ($lead, $pid) {
+            if ($pid) $lead->properties()->syncWithoutDetaching([$pid]);
+            return Svc::create($lead, $pid);
+        });
+        return $this->done($r, 'تم فتح طلب جديد');
+    }
+
+    // POST /api/lead-requests/{id}/updates — تحديث جديد (الكاتب والوقت تلقائي)
+    public function addUpdate(Request $request, int $id): JsonResponse
+    {
+        $r = LeadRequest::findOrFail($id);
+        $data = $request->validate([
+            'body'                => 'required|string|max:5000',
+            'channel'             => 'required|in:' . implode(',', LeadRequestUpdate::CHANNELS),
+            'next_follow_up_date' => 'nullable|date_format:Y-m-d',
+        ], ['body.required' => 'اكتب التحديث', 'channel.required' => 'اختار قناة التواصل']);
+
+        DB::transaction(function () use ($r, $data, $request) {
+            $r->updates()->create($data + ['employee_id' => $request->user()->id, 'type' => 'note']);
+            $r->follow_up_date = $data['next_follow_up_date'] ?? null;
+            $r->touch();
+            $r->save();
+        });
+        return $this->done($r, 'تم حفظ التحديث');
+    }
+
+    // PUT /api/lead-request-updates/{id} — تعديل تحديث: النسخة القديمة بتنحفظ وباين مين عدّل
+    public function editUpdate(Request $request, int $id): JsonResponse
+    {
+        $u = LeadRequestUpdate::with('request')->findOrFail($id);
+        if ($u->type !== 'note') return $this->error('الأحداث التلقائية ما بتنعدّل', 422);
+
+        $data = $request->validate([
+            'body'                => 'required|string|max:5000',
+            'channel'             => 'required|in:' . implode(',', LeadRequestUpdate::CHANNELS) . ',سابق',
+            'next_follow_up_date' => 'nullable|date_format:Y-m-d',
+        ], ['body.required' => 'اكتب التحديث']);
+        $data['next_follow_up_date'] = $data['next_follow_up_date'] ?? null;
+
+        $same = trim($u->body) === trim($data['body']) && $u->channel === $data['channel']
+            && optional($u->next_follow_up_date)->toDateString() === $data['next_follow_up_date'];
+        if ($same) return $this->error('ما في تغيير', 422);
+
+        DB::transaction(function () use ($u, $data, $request) {
+            $u->revisions()->create([
+                'body'                => $u->body,
+                'channel'             => $u->channel,
+                'next_follow_up_date' => $u->next_follow_up_date,
+                'edited_by'           => $request->user()->id,
+                'created_at'          => now(),
+            ]);
+            $u->update($data + ['edited_by' => $request->user()->id, 'edited_at' => now()]);
+
+            // إذا هاد آخر تحديث بالطلب، موعد المتابعة الجديد بيمشي على الطلب
+            $r = $u->request;
+            $latest = $r->updates()->where('type', 'note')->first();
+            if ($latest && $latest->id === $u->id) $r->update(['follow_up_date' => $data['next_follow_up_date']]);
+        });
+        return $this->done($u->request, 'تم تعديل التحديث');
+    }
+
+    // PATCH /api/lead-requests/{id}/handover — تسليم الطلب كامل للأخصائي
+    public function handover(Request $request, int $id): JsonResponse
+    {
+        $r = LeadRequest::with('lead', 'property:id,property_code')->findOrFail($id);
+        $data = $request->validate(['broker_employee_id' => 'required|exists:employees,id'], [
+            'broker_employee_id.required' => 'اختار الأخصائي',
+        ]);
+        $old = $r->broker_employee_id;
+        if ((int) $old === (int) $data['broker_employee_id']) return $this->error('الطلب أصلاً عند هاد الأخصائي', 422);
+
+        DB::transaction(function () use ($r, $data, $old, $request) {
+            $r->update([
+                'broker_employee_id' => $data['broker_employee_id'],
+                'handed_over_at'     => now(),
+                'handed_over_by'     => $request->user()->id,
+                'specialist_stage'   => $r->specialist_stage ?: 'تواصل',
+            ]);
+            Svc::log($r, $old
+                ? "تم نقل الطلب من الأخصائي {$this->name($old)} إلى {$this->name($data['broker_employee_id'])}"
+                : "تم تسليم الطلب للأخصائي {$this->name($data['broker_employee_id'])}");
+        });
+
+        $lead = $r->lead;
+        $code = $r->property?->property_code ? " على العقار {$r->property->property_code}" : '';
+        NotificationLog::send(
+            $data['broker_employee_id'],
+            'طلب جديد مسلّم إلك',
+            "تم تسليمك طلب المهتم {$lead->name} ({$lead->lead_code}){$code} مع كل تحديثاته.",
+            'مهتم',
+            "/leads?lead={$lead->id}"
+        );
+        return $this->done($r, 'تم تسليم الطلب للأخصائي');
+    }
+
+    // PATCH /api/lead-requests/{id}/stage — مرحلة الأخصائي
+    public function stage(Request $request, int $id): JsonResponse
+    {
+        $r = LeadRequest::with('lead')->findOrFail($id);
+        $data = $request->validate([
+            'specialist_stage' => 'required|in:' . implode(',', Lead::SPECIALIST_STAGES),
+            'agreed_amount'    => 'required_if:specialist_stage,حجز|nullable|numeric|min:0',
+        ], ['agreed_amount.required_if' => 'اكتب المبلغ المتفق عليه']);
+        if ($r->specialist_stage === $data['specialist_stage'] && $data['specialist_stage'] !== 'حجز') {
+            return $this->error('الطلب أصلاً بهاي المرحلة', 422);
+        }
+
+        DB::transaction(function () use ($r, $data) {
+            $r->update([
+                'specialist_stage' => $data['specialist_stage'],
+                'agreed_amount'    => $data['specialist_stage'] === 'حجز' ? $data['agreed_amount'] : $r->agreed_amount,
+            ]);
+            Svc::log($r, "مرحلة الأخصائي: {$data['specialist_stage']}" . ($data['specialist_stage'] === 'حجز'
+                ? ' · المبلغ المتفق عليه ' . number_format((float) $data['agreed_amount']) . ' ريال' : ''));
+        });
+
+        if ($data['specialist_stage'] === 'حجز') {
+            $lead = $r->lead;
+            NotificationLog::sendToApprovers('finance', 'حجز جديد بحاجة لمتابعة',
+                "المهتم {$lead->name} ({$lead->lead_code}) وصل لمرحلة حجز بمبلغ متفق عليه " .
+                    number_format((float) $data['agreed_amount'], 2) . ' ريال.', 'حجز', "/leads?lead={$lead->id}");
+        }
+        return $this->done($r, 'تم تحديث مرحلة الأخصائي');
+    }
+
+    // PATCH /api/lead-requests/{id}/operation-status
+    public function operationStatus(Request $request, int $id): JsonResponse
+    {
+        $r = LeadRequest::findOrFail($id);
+        $data = $request->validate(['operation_status' => 'required|in:' . implode(',', Lead::OPERATION_STATUSES)]);
+        if ($r->operation_status === $data['operation_status']) return $this->error('نفس الحالة الحالية', 422);
+        $r->update($data);
+        Svc::log($r, "حالة الأوبريشن: {$data['operation_status']}");
+        return $this->done($r, 'تم تحديث حالة الأوبريشن');
+    }
+
+    // PATCH /api/lead-requests/{id}/operation-employee — نقل الطلب لموظف أوبريشن تاني
+    public function operationEmployee(Request $request, int $id): JsonResponse
+    {
+        $r = LeadRequest::findOrFail($id);
+        $data = $request->validate(['operation_employee_id' => 'required|exists:employees,id'], [
+            'operation_employee_id.required' => 'اختار موظف الأوبريشن',
+        ]);
+        $old = $r->operation_employee_id;
+        if ((int) $old === (int) $data['operation_employee_id']) return $this->error('الطلب أصلاً عند هاد الموظف', 422);
+        $r->update($data);
+        Svc::log($r, $old
+            ? "انتقل الطلب من الأوبريشن {$this->name($old)} إلى {$this->name($data['operation_employee_id'])}"
+            : "تم تعيين الأوبريشن {$this->name($data['operation_employee_id'])}");
+        return $this->done($r, 'تم نقل الطلب');
+    }
+
+    // PATCH /api/lead-requests/{id}/status — إغلاق / إعادة فتح الطلب
+    public function status(Request $request, int $id): JsonResponse
+    {
+        $r = LeadRequest::findOrFail($id);
+        $data = $request->validate([
+            'request_status' => 'required|in:مفتوح,مغلق',
+            'reason'         => 'nullable|string|max:500',
+        ]);
+        if ($r->request_status === $data['request_status']) return $this->error('الطلب أصلاً ' . $data['request_status'], 422);
+        $closing = $data['request_status'] === 'مغلق';
+        $r->update(['request_status' => $data['request_status'], 'closed_at' => $closing ? now() : null]);
+        Svc::log($r, ($closing ? 'تم إغلاق الطلب' : 'تم إعادة فتح الطلب') . (!empty($data['reason']) ? " · {$data['reason']}" : ''));
+        return $this->done($r, $closing ? 'تم إغلاق الطلب' : 'تم إعادة فتح الطلب');
+    }
+}

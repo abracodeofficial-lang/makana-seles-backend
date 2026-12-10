@@ -1,0 +1,77 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\{Lead, LeadRequest, LeadRequestUpdate};
+
+// منطق طلبات المهتم: سجل الأحداث التلقائية + مزامنة ملخص المهتم (اللي بيعتمد عليه الجدول والفلاتر)
+class LeadRequestService
+{
+    // حدث تلقائي بالسجل (تسليم، تغيير مرحلة، نقل مسؤول، إغلاق...) باسم اللي عمله
+    public static function log(LeadRequest $r, string $body, ?int $by = null): LeadRequestUpdate
+    {
+        return $r->updates()->create([
+            'employee_id' => $by ?? auth()->id(),
+            'type'        => 'system',
+            'body'        => $body,
+        ]);
+    }
+
+    // ملخص المهتم = من طلباته: مفتوح إذا في طلب مفتوح، أقرب متابعة، آخر تحديث، آخر أخصائي
+    public static function syncLead(Lead $lead): void
+    {
+        $requests = $lead->requests()->get();
+        if ($requests->isEmpty()) return;
+
+        $open    = $requests->where('request_status', '!=', 'مغلق');
+        $focus   = $open->sortByDesc('updated_at')->first() ?? $requests->sortByDesc('updated_at')->first();
+        $handed  = ($open->isNotEmpty() ? $open : $requests)->whereNotNull('broker_employee_id')->sortByDesc('handed_over_at')->first();
+        $lastNote = LeadRequestUpdate::whereIn('lead_request_id', $requests->pluck('id'))
+            ->where('type', 'note')->latest()->latest('id')->first();
+
+        $lead->forceFill([
+            'request_status'            => $open->isNotEmpty() ? 'مفتوح' : 'مغلق',
+            'follow_up_date'            => $open->pluck('follow_up_date')->filter()->min(),
+            'operation_employee_id'     => $focus->operation_employee_id ?? $lead->operation_employee_id,
+            'operation_status'          => $focus->operation_status,
+            'broker_employee_id'        => $handed?->broker_employee_id,
+            'specialist_stage'          => $handed?->specialist_stage,
+            'agreed_amount'             => $handed?->agreed_amount,
+            'assigned_to_specialist_at' => $handed?->handed_over_at,
+            'update_notes'              => $lastNote?->body ?? $lead->update_notes,
+            'update_date'               => $lastNote?->created_at?->toDateString() ?? $lead->update_date,
+        ])->saveQuietly();
+    }
+
+    // كل عقار مربوط بالمهتم إله طلب — بينعمل تلقائي لما ينربط عقار جديد
+    public static function ensureRequests(Lead $lead, ?int $by = null): void
+    {
+        $existing = $lead->requests()->withTrashed()->pluck('property_id')->all();
+        $propertyIds = $lead->properties()->pluck('properties.id')->all();
+
+        // مهتم بدون أي طلب → طلب عام بدون عقار
+        if (!$propertyIds && !$existing) {
+            self::create($lead, null, $by);
+            return;
+        }
+        foreach (array_diff($propertyIds, $existing) as $pid) {
+            // إذا في طلب عام بدون عقار وفاضي، نربطه بالعقار بدل ما نعمل طلب جديد
+            $general = $lead->requests()->whereNull('property_id')->first();
+            if ($general) { $general->update(['property_id' => $pid]); continue; }
+            self::create($lead, $pid, $by);
+        }
+    }
+
+    public static function create(Lead $lead, ?int $propertyId, ?int $by = null): LeadRequest
+    {
+        $r = $lead->requests()->create([
+            'property_id'           => $propertyId,
+            'operation_employee_id' => $lead->operation_employee_id,
+            'request_status'        => 'مفتوح',
+            'follow_up_date'        => $lead->follow_up_date,
+            'created_by'            => $by ?? auth()->id(),
+        ]);
+        self::log($r, 'تم فتح الطلب', $by);
+        return $r;
+    }
+}

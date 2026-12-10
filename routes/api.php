@@ -147,7 +147,19 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::patch('{id}/operation-status',  [LeadController::class, 'updateOperationStatus']);
         Route::patch('{id}/assign-specialist', [LeadController::class, 'assignSpecialist']);
         Route::patch('{id}/specialist-stage',  [LeadController::class, 'updateSpecialistStage']);
+        Route::post('{id}/requests',           [\App\Http\Controllers\API\LeadRequestController::class, 'store']);
     });
+
+    // طلبات المهتم (مهتم × عقار) وسجل تحديثاتها
+    Route::prefix('lead-requests')->controller(\App\Http\Controllers\API\LeadRequestController::class)->group(function () {
+        Route::post('{id}/updates',             'addUpdate');
+        Route::patch('{id}/handover',           'handover');
+        Route::patch('{id}/stage',              'stage');
+        Route::patch('{id}/operation-status',   'operationStatus');
+        Route::patch('{id}/operation-employee', 'operationEmployee');
+        Route::patch('{id}/status',             'status');
+    });
+    Route::put('lead-request-updates/{id}', [\App\Http\Controllers\API\LeadRequestController::class, 'editUpdate']);
 
     // الزيارات
     Route::prefix('visits')->group(function () {

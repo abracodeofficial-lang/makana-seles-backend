@@ -48,6 +48,7 @@ class Lead extends Model
     public function createdBy(): BelongsTo         { return $this->belongsTo(Employee::class, 'created_by'); }
     public function visits(): HasMany              { return $this->hasMany(Visit::class); }
     public function properties(): BelongsToMany    { return $this->belongsToMany(Property::class)->withTimestamps(); }
+    public function requests(): HasMany            { return $this->hasMany(LeadRequest::class)->orderBy('id'); }
 
     public function getFollowUpStatusAttribute(): string
     {

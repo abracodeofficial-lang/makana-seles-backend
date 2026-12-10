@@ -23,6 +23,12 @@ class LeadRequestController extends BaseController
         return $id ? (Employee::withTrashed()->whereKey($id)->value('full_name') ?? '—') : '—';
     }
 
+    // الإشعار تكميلي — فشله ما بيلغي العملية اللي انحفظت
+    private function notify(callable $fn): void
+    {
+        try { $fn(); } catch (\Throwable $e) { report($e); }
+    }
+
     private function done(LeadRequest $r, string $msg): JsonResponse
     {
         Svc::syncLead($r->lead);
@@ -125,13 +131,13 @@ class LeadRequestController extends BaseController
 
         $lead = $r->lead;
         $code = $r->property?->property_code ? " على العقار {$r->property->property_code}" : '';
-        NotificationLog::send(
+        $this->notify(fn() => NotificationLog::send(
             $data['broker_employee_id'],
             'طلب جديد مسلّم إلك',
             "تم تسليمك طلب المهتم {$lead->name} ({$lead->lead_code}){$code} مع كل تحديثاته.",
             'مهتم',
             "/leads?lead={$lead->id}"
-        );
+        ));
         return $this->done($r, 'تم تسليم الطلب للأخصائي');
     }
 
@@ -158,9 +164,9 @@ class LeadRequestController extends BaseController
 
         if ($data['specialist_stage'] === 'حجز') {
             $lead = $r->lead;
-            NotificationLog::sendToApprovers('finance', 'حجز جديد بحاجة لمتابعة',
+            $this->notify(fn() => NotificationLog::sendToApprovers('finance', 'حجز جديد بحاجة لمتابعة',
                 "المهتم {$lead->name} ({$lead->lead_code}) وصل لمرحلة حجز بمبلغ متفق عليه " .
-                    number_format((float) $data['agreed_amount'], 2) . ' ريال.', 'حجز', "/leads?lead={$lead->id}");
+                    number_format((float) $data['agreed_amount'], 2) . ' ريال.', 'حجز', "/leads?lead={$lead->id}"));
         }
         return $this->done($r, 'تم تحديث مرحلة الأخصائي');
     }

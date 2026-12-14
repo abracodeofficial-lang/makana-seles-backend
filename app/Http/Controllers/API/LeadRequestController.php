@@ -286,6 +286,34 @@ class LeadRequestController extends BaseController
         return $this->done($r, 'تم نقل الطلب');
     }
 
+    // DELETE /api/lead-requests/{id} — إلغاء طلب عقار انضاف غلط أو ما عاد مطلوب
+    // بينشال من ملف المهتم (حذف ناعم: السجل بيضل محفوظ بالقاعدة) والعقار بينفك عن المهتم
+    // لازم يضل للمهتم طلب واحد على الأقل — الطلب الأخير بيتسكّر بدل ما ينلغى
+    public function destroy(Request $request, int $id): JsonResponse
+    {
+        $r = LeadRequest::with('lead', 'property:id,property_code,name')->findOrFail($id);
+        $u = $request->user();
+        $allowed = $u->isAdmin() || $u->hasPermission('leads', 'approve') || $u->hasPermission('leads', 'delete')
+            || in_array($u->id, [$r->operation_employee_id, $r->broker_employee_id, $r->created_by], true);
+        if (!$allowed) return $this->error('بس المدير أو المسؤول عن الطلب بيقدر يلغيه', 403);
+
+        $data = $request->validate(['reason' => 'nullable|string|max:500']);
+        $lead = $r->lead;
+        if ($lead->requests()->count() <= 1) {
+            return $this->error('هاد آخر طلب للمهتم — سكّره بدل ما تلغيه', 422);
+        }
+
+        $label = $r->property ? "{$r->property->name} ({$r->property->property_code})" : 'الطلب العام';
+        DB::transaction(function () use ($r, $lead, $label, $data) {
+            Svc::log($r, "تم إلغاء طلب {$label}" . (!empty($data['reason']) ? " · {$data['reason']}" : ''));
+            if ($r->property_id) $lead->properties()->detach($r->property_id);
+            $r->delete();
+        });
+        Svc::syncLead($lead->fresh());
+
+        return $this->success(null, "تم إلغاء طلب {$label}");
+    }
+
     private function guardManager(Request $request): void
     {
         $u = $request->user();

@@ -161,6 +161,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::patch('{id}/operation-status',   'operationStatus');
         Route::patch('{id}/operation-employee', 'operationEmployee');
         Route::patch('{id}/status',             'status');
+        Route::delete('{id}',                   'destroy');
     });
     Route::put('lead-request-updates/{id}', [\App\Http\Controllers\API\LeadRequestController::class, 'editUpdate']);
 

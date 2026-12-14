@@ -286,6 +286,102 @@ class LeadRequestController extends BaseController
         return $this->done($r, 'تم نقل الطلب');
     }
 
+    private function guardManager(Request $request): void
+    {
+        $u = $request->user();
+        abort_unless($u->isAdmin() || $u->hasPermission('leads', 'approve'), 403, 'النقل الجماعي للمدير بس');
+    }
+
+    // GET /api/lead-requests/transfer-options — مين عنده طلبات مفتوحة (كأوبريشن/أخصائي) ولمين ممكن ننقل
+    public function transferOptions(Request $request): JsonResponse
+    {
+        $this->guardManager($request);
+        $today = now(config('app.business_timezone'))->toDateString();
+        $open  = LeadRequest::whereHas('lead')->where('request_status', '!=', 'مغلق');
+
+        $count = fn(string $col) => (clone $open)->whereNotNull($col)
+            ->selectRaw("$col as eid, count(*) as total, sum(case when follow_up_date < ? then 1 else 0 end) as overdue", [$today])
+            ->groupBy($col)->get()->keyBy('eid');
+        $op = $count('operation_employee_id');
+        $sp = $count('broker_employee_id');
+
+        $sources = Employee::withTrashed()->whereIn('id', $op->keys()->merge($sp->keys())->unique())
+            ->orderBy('full_name')->get(['id', 'full_name', 'status', 'deleted_at'])
+            ->map(fn($e) => [
+                'id'        => $e->id,
+                'full_name' => $e->full_name,
+                'active'    => $e->status === 'نشط' && !$e->deleted_at,
+                'operation' => ['total' => (int) ($op[$e->id]->total ?? 0), 'overdue' => (int) ($op[$e->id]->overdue ?? 0)],
+                'specialist'=> ['total' => (int) ($sp[$e->id]->total ?? 0), 'overdue' => (int) ($sp[$e->id]->overdue ?? 0)],
+            ]);
+
+        return $this->success([
+            'sources' => $sources,
+            'targets' => Employee::active()->orderBy('full_name')->get(['id', 'full_name']),
+        ]);
+    }
+
+    // POST /api/lead-requests/bulk-transfer — نقل كل الطلبات المفتوحة لموظف (مثلاً لما يستقيل) لموظف تاني
+    // كل طلب بينكتب بسجله إنه انتقل، والمستلم بيوصله إشعار واحد بالعدد
+    public function bulkTransfer(Request $request): JsonResponse
+    {
+        $this->guardManager($request);
+        $data = $request->validate([
+            'from_employee_id' => 'required|integer',
+            'to_employee_id'   => 'required|exists:employees,id|different:from_employee_id',
+            'roles'            => 'required|array|min:1',
+            'roles.*'          => 'in:operation,specialist',
+            'follow_up_date'   => 'nullable|date',
+        ], [
+            'to_employee_id.required'  => 'اختار الموظف المستلم',
+            'to_employee_id.different' => 'المستلم لازم يكون غير الموظف الحالي',
+            'roles.required'           => 'اختار أوبريشن أو أخصائي',
+        ]);
+        $from = (int) $data['from_employee_id'];
+        $to   = (int) $data['to_employee_id'];
+        $today = now(config('app.business_timezone'))->toDateString();
+        $fromName = $this->name($from);
+        $toName   = $this->name($to);
+
+        $moved = ['operation' => 0, 'specialist' => 0];
+        $leadIds = [];
+        DB::transaction(function () use ($data, $from, $to, $today, $fromName, $toName, &$moved, &$leadIds) {
+            foreach ($data['roles'] as $role) {
+                $col = $role === 'operation' ? 'operation_employee_id' : 'broker_employee_id';
+                $label = $role === 'operation' ? 'الأوبريشن' : 'الأخصائي';
+                $rows = LeadRequest::whereHas('lead')->where('request_status', '!=', 'مغلق')->where($col, $from)->lockForUpdate()->get();
+                foreach ($rows as $r) {
+                    $changes = [$col => $to];
+                    $note = "انتقل الطلب من {$label} {$fromName} إلى {$toName} (نقل جماعي)";
+                    $f = $r->follow_up_date?->toDateString();
+                    if (!empty($data['follow_up_date']) && (!$f || $f < $today)) {
+                        $changes['follow_up_date'] = $data['follow_up_date'];
+                        $note .= " · متابعة جديدة {$data['follow_up_date']}";
+                    }
+                    $r->update($changes);
+                    Svc::log($r, $note);
+                    $moved[$role]++;
+                    $leadIds[$r->lead_id] = true;
+                }
+            }
+        });
+
+        $total = $moved['operation'] + $moved['specialist'];
+        if (!$total) return $this->error('ما في طلبات مفتوحة عند هاد الموظف بالدور المختار', 422);
+
+        foreach (Lead::whereIn('id', array_keys($leadIds))->get() as $lead) Svc::syncLead($lead);
+
+        $parts = array_filter([
+            $moved['operation'] ? "{$moved['operation']} كأوبريشن" : null,
+            $moved['specialist'] ? "{$moved['specialist']} كأخصائي" : null,
+        ]);
+        $this->notify(fn() => NotificationLog::send(
+            $to, 'انتقلتلك طلبات', "انتقلك {$total} طلب من {$fromName} (" . implode('، ', $parts) . ") مع كل سجلاتها — شوف طلباتي.", 'مهتم', '/my-requests'
+        ));
+
+        return $this->success(['moved' => $moved, 'total' => $total], "انتقل {$total} طلب من {$fromName} إلى {$toName}");
+    }
+
     // PATCH /api/lead-requests/{id}/status — إغلاق / إعادة فتح الطلب
     public function status(Request $request, int $id): JsonResponse
     {

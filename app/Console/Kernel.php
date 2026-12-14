@@ -18,6 +18,9 @@ class Kernel extends ConsoleKernel
         // طابور النشر: بدون عامل دائم على الاستضافة — الـ cron بيفضّيه كل دقيقة
         $schedule->command('queue:work database --stop-when-empty --max-time=50 --tries=3')->everyMinute()->withoutOverlapping(5);
 
+        // أتمتة المتابعة: الأمر بيقرر بنفسه وقت الإرسال من الإعدادات (مرة باليوم)
+        $schedule->command('leads:followup-digest')->everyMinute()->withoutOverlapping(5);
+
         $schedule->command('publishing:license-alerts')->dailyAt('09:00')->timezone(config('app.business_timezone'));
     }
 

@@ -162,6 +162,11 @@ Route::middleware('auth:sanctum')->group(function () {
     });
     Route::put('lead-request-updates/{id}', [\App\Http\Controllers\API\LeadRequestController::class, 'editUpdate']);
 
+    // أتمتة المتابعة (ملخص صباحي + تنبيه المدير بالمتأخر)
+    Route::get('lead-followup',       [\App\Http\Controllers\API\LeadFollowupController::class, 'show']);
+    Route::put('lead-followup',       [\App\Http\Controllers\API\LeadFollowupController::class, 'update']);
+    Route::post('lead-followup/test', [\App\Http\Controllers\API\LeadFollowupController::class, 'test']);
+
     // الزيارات
     Route::prefix('visits')->group(function () {
         Route::get('/',              [VisitController::class, 'index']);

@@ -152,6 +152,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // طلبات المهتم (مهتم × عقار) وسجل تحديثاتها
     Route::prefix('lead-requests')->controller(\App\Http\Controllers\API\LeadRequestController::class)->group(function () {
+        Route::get('board',                     'board');
         Route::post('{id}/updates',             'addUpdate');
         Route::patch('{id}/handover',           'handover');
         Route::patch('{id}/stage',              'stage');

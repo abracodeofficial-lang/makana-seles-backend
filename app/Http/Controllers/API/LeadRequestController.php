@@ -35,6 +35,94 @@ class LeadRequestController extends BaseController
         return $this->success($r->fresh()->load(self::WITH), $msg);
     }
 
+    // GET /api/lead-requests/board?role=specialist|operation&employee_id=
+    // شاشة "طلباتي": الموظف بيشوف طلباته بس، والأدمن/اللي عنده اعتماد المهتمين بيختار أي موظف أو الكل
+    public function board(Request $request): JsonResponse
+    {
+        $role    = $request->query('role') === 'operation' ? 'operation' : 'specialist';
+        $col     = $role === 'operation' ? 'operation_employee_id' : 'broker_employee_id';
+        $user    = $request->user();
+        $manager = $user->isAdmin() || $user->hasPermission('leads', 'approve');
+        $who     = $manager ? $request->query('employee_id') : $user->id; // للمدير: فاضي = الكل
+        $today   = now(config('app.business_timezone'))->toDateString();
+
+        $q = LeadRequest::query()
+            ->whereHas('lead')
+            ->where('request_status', '!=', 'مغلق')
+            ->when($who, fn($q) => $q->where($col, $who), fn($q) => $q->whereNotNull($col));
+        // الأوبريشن: الطلبات اللي لسا عنده + اللي سلّمها آخر 30 يوم (للمتابعة)
+        if ($role === 'operation') {
+            $q->where(fn($w) => $w->whereNull('broker_employee_id')->orWhere('handed_over_at', '>=', now()->subDays(30)));
+        }
+
+        $items = $q->with([
+                'lead:id,lead_code,name,phone,source',
+                'property:id,property_code,name,property_type_id', 'property.propertyType:id,name',
+                'operationEmployee:id,full_name', 'brokerEmployee:id,full_name',
+            ])
+            ->withCount(['updates as notes_count' => fn($u) => $u->where('type', 'note')])
+            ->get();
+
+        $lastNotes = LeadRequestUpdate::whereIn('lead_request_id', $items->pluck('id'))->where('type', 'note')
+            ->with('employee:id,full_name')->orderByDesc('created_at')->orderByDesc('id')->get()
+            ->unique('lead_request_id')->keyBy('lead_request_id');
+
+        $data = $items->map(function (LeadRequest $r) use ($lastNotes, $today) {
+            $n = $lastNotes[$r->id] ?? null;
+            $f = $r->follow_up_date?->toDateString();
+            return [
+                'id'               => $r->id,
+                'lead'             => $r->lead,
+                'property'         => $r->property,
+                'operation_status' => $r->operation_status,
+                'specialist_stage' => $r->specialist_stage ?: ($r->broker_employee_id ? 'تواصل' : null),
+                'handed_over'      => (bool) $r->broker_employee_id,
+                'handed_over_at'   => $r->handed_over_at,
+                'agreed_amount'    => $r->agreed_amount,
+                'operation_employee' => $r->operationEmployee,
+                'broker_employee'  => $r->brokerEmployee,
+                'follow_up_date'   => $f,
+                'follow_up_state'  => !$f ? null : ($f === $today ? 'اليوم' : ($f < $today ? 'متأخر' : 'قادم')),
+                'notes_count'      => $r->notes_count,
+                'last_note'        => $n ? ['body' => $n->body, 'channel' => $n->channel, 'by' => $n->employee?->full_name, 'at' => $n->created_at] : null,
+                'last_activity_at' => $n?->created_at ?? $r->updated_at,
+            ];
+        })->sortBy(fn($x) => $x['follow_up_date'] ?? '9999-12-31')->values();
+
+        $mine = $data->where('handed_over', $role === 'specialist');
+        $stats = [
+            'open'    => $mine->count(),
+            'today'   => $mine->where('follow_up_state', 'اليوم')->count(),
+            'overdue' => $mine->where('follow_up_state', 'متأخر')->count(),
+            'month'   => $role === 'specialist'
+                // حجوزات هالشهر (حتى لو الطلب انسكّر بعدها)
+                ? LeadRequest::where('specialist_stage', 'حجز')->when($who, fn($q) => $q->where($col, $who), fn($q) => $q->whereNotNull($col))
+                    ->where('updated_at', '>=', now()->startOfMonth())->count()
+                : LeadRequest::when($who, fn($q) => $q->where($col, $who))->whereNotNull('broker_employee_id')
+                    ->where('handed_over_at', '>=', now()->startOfMonth())->count(),
+        ];
+
+        // قائمة الموظفين للمدير (اللي عندهم طلبات بهالدور أو مخصصين بالإعدادات)
+        $employees = [];
+        if ($manager) {
+            $assigned = $role === 'operation'
+                ? \App\Models\OperationPropertyTypeAssignment::pluck('employee_id')
+                : \App\Models\SpecialistPropertyTypeAssignment::pluck('employee_id');
+            $ids = LeadRequest::whereNotNull($col)->distinct()->pluck($col)->merge($assigned)->unique();
+            $employees = Employee::whereIn('id', $ids)->orderBy('full_name')->get(['id', 'full_name']);
+        }
+
+        return response()->json([
+            'status'    => true,
+            'role'      => $role,
+            'manager'   => $manager,
+            'employee_id' => $who ? (int) $who : null,
+            'employees' => $employees,
+            'stats'     => $stats,
+            'data'      => $data,
+        ]);
+    }
+
     // POST /api/leads/{id}/requests — طلب جديد لعقار تاني (أو عام بدون عقار)
     public function store(Request $request, int $leadId): JsonResponse
     {

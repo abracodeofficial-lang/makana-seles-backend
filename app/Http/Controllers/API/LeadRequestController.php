@@ -96,9 +96,9 @@ class LeadRequestController extends BaseController
             'overdue' => $mine->where('follow_up_state', 'متأخر')->count(),
             'month'   => $role === 'specialist'
                 // حجوزات هالشهر (حتى لو الطلب انسكّر بعدها)
-                ? LeadRequest::where('specialist_stage', 'حجز')->when($who, fn($q) => $q->where($col, $who), fn($q) => $q->whereNotNull($col))
+                ? LeadRequest::whereHas('lead')->where('specialist_stage', 'حجز')->when($who, fn($q) => $q->where($col, $who), fn($q) => $q->whereNotNull($col))
                     ->where('updated_at', '>=', now()->startOfMonth())->count()
-                : LeadRequest::when($who, fn($q) => $q->where($col, $who))->whereNotNull('broker_employee_id')
+                : LeadRequest::whereHas('lead')->when($who, fn($q) => $q->where($col, $who))->whereNotNull('broker_employee_id')
                     ->where('handed_over_at', '>=', now()->startOfMonth())->count(),
         ];
 

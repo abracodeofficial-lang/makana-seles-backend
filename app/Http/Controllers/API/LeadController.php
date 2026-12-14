@@ -240,6 +240,19 @@ class LeadController extends BaseController
             $this->syncProperties($lead, $request->input('property_ids') ?? []);
             LeadRequestService::ensureRequests($lead);
         }
+        // تغيير "حالة الطلب" من جدول المهتمين: الإغلاق بيسكّر كل طلباته المفتوحة، والفتح بيرجّع آخر طلب — مع سطر بالسجل
+        $status = $request->input('request_status');
+        if ($status && $status !== $lead->request_status) {
+            LeadRequestService::ensureRequests($lead);
+            $closing = $status === 'مغلق';
+            $targets = $closing
+                ? $lead->requests()->where('request_status', '!=', 'مغلق')->get()
+                : $lead->requests()->latest('id')->limit(1)->get();
+            foreach ($targets as $r) {
+                $r->update(['request_status' => $status, 'closed_at' => $closing ? now() : null]);
+                LeadRequestService::log($r, $closing ? 'تم إغلاق الطلب (من جدول المهتمين)' : 'تم إعادة فتح الطلب (من جدول المهتمين)');
+            }
+        }
         LeadRequestService::syncLead($lead);
         return $this->success($lead->fresh()->load([self::PROPERTY_SUMMARY, ...self::PROPERTY_SUMMARY_RELS]), 'تم تحديث بيانات المهتم');
     }

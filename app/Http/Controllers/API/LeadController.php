@@ -286,6 +286,27 @@ class LeadController extends BaseController
         return $this->success($property);
     }
 
+    // GET /api/leads/property-suggest?q=7 — اقتراحات أثناء الكتابة (اللي بيبلّش فيها الكود التجريبي أول، بعدين اللي فيها الكود)
+    public function propertySuggest(Request $request): JsonResponse
+    {
+        $q = mb_strtolower(trim((string) $request->query('q', '')));
+        if ($q === '') return $this->success([]);
+
+        $like = str_replace(['\\', '%', '_'], ['\\\\', '\%', '\_'], $q);
+        $items = Property::with(['propertyType:id,name', 'city:id,name', 'neighborhood:id,name'])
+            ->where(function ($w) use ($like) {
+                $w->whereRaw('LOWER(trial_property_code) LIKE ?', [$like . '%'])
+                  ->orWhereRaw('LOWER(property_code) LIKE ?', ['%' . $like . '%']);
+            })
+            ->orderByRaw('CASE WHEN LOWER(trial_property_code) LIKE ? THEN 0 WHEN LOWER(property_code) LIKE ? THEN 1 ELSE 2 END', [$like . '%', $like . '%'])
+            ->orderByRaw('LENGTH(COALESCE(trial_property_code, property_code))')
+            ->orderBy('trial_property_code')
+            ->limit(10)
+            ->get(['id', 'property_code', 'trial_property_code', 'property_type_id', 'city_id', 'neighborhood_id', 'listed_price']);
+
+        return $this->success($items);
+    }
+
     public function destroy(int $id): JsonResponse
     {
         Lead::findOrFail($id)->delete();

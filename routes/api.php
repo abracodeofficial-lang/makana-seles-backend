@@ -165,6 +165,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::delete('{id}',                   'destroy');
     });
     Route::put('lead-request-updates/{id}', [\App\Http\Controllers\API\LeadRequestController::class, 'editUpdate']);
+    Route::get('team-dashboard', [\App\Http\Controllers\API\TeamDashboardController::class, 'index']);
 
     // أتمتة المتابعة (ملخص صباحي + تنبيه المدير بالمتأخر)
     Route::get('lead-followup',       [\App\Http\Controllers\API\LeadFollowupController::class, 'show']);

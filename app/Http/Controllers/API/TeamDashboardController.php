@@ -134,6 +134,150 @@ class TeamDashboardController extends BaseController
         return $this->success(compact('from', 'to', 'today', 'totals', 'operation', 'specialist'));
     }
 
+    // GET /api/team-dashboard/employee/{id}?from=&to= — صفحة الموظف: ملخصه وطلباته ونشاطه وزياراته وحضوره وحركاته بالنظام
+    public function employee(Request $request, int $id): JsonResponse
+    {
+        $u = $request->user();
+        abort_unless($u->isAdmin() || $u->hasPermission('leads', 'approve') || (int) $u->id === $id, 403, 'ما عندك صلاحية تشوف صفحة هاد الموظف');
+
+        $emp   = Employee::withTrashed()->with('department:id,name')->findOrFail($id);
+        $tz    = config('app.business_timezone') ?: config('app.timezone');
+        $today = now($tz)->toDateString();
+        $from  = $this->date($request->query('from')) ?? now($tz)->startOfMonth()->toDateString();
+        $to    = $this->date($request->query('to'))   ?? $today;
+        if ($from > $to) [$from, $to] = [$to, $from];
+        $range = [
+            Carbon::parse($from, $tz)->startOfDay()->setTimezone(config('app.timezone')),
+            Carbon::parse($to, $tz)->endOfDay()->setTimezone(config('app.timezone')),
+        ];
+
+        $req  = fn() => LeadRequest::query()->whereHas('lead');
+        $open = fn() => $req()->where('request_status', '!=', 'مغلق');
+        $opQ  = fn() => $open()->where('operation_employee_id', $id)->whereNull('broker_employee_id');
+        $spQ  = fn() => $open()->where('broker_employee_id', $id);
+
+        $operation = [
+            'open'        => $opQ()->count(),
+            'today'       => $opQ()->whereDate('follow_up_date', $today)->count(),
+            'overdue'     => $opQ()->whereDate('follow_up_date', '<', $today)->count(),
+            'no_followup' => $opQ()->whereNull('follow_up_date')->count(),
+            'new'         => $req()->where('operation_employee_id', $id)->whereBetween('created_at', $range)->count(),
+            'handed'      => $req()->where('operation_employee_id', $id)->whereBetween('handed_over_at', $range)->count(),
+            'closed'      => $req()->where('operation_employee_id', $id)->whereNull('broker_employee_id')->where('request_status', 'مغلق')->whereBetween('closed_at', $range)->count(),
+        ];
+        $specialist = [
+            'open'        => $spQ()->count(),
+            'today'       => $spQ()->whereDate('follow_up_date', $today)->count(),
+            'overdue'     => $spQ()->whereDate('follow_up_date', '<', $today)->count(),
+            'no_followup' => $spQ()->whereNull('follow_up_date')->count(),
+            'received'    => $req()->where('broker_employee_id', $id)->whereBetween('handed_over_at', $range)->count(),
+            'closed'      => $req()->where('broker_employee_id', $id)->where('request_status', 'مغلق')->whereBetween('closed_at', $range)->count(),
+            'booked'      => $spQ()->where('specialist_stage', 'حجز')->count(),
+            'booked_amount' => (float) $spQ()->where('specialist_stage', 'حجز')->sum('agreed_amount'),
+            'stages'      => collect(Lead::SPECIALIST_STAGES)->mapWithKeys(fn($s) => [$s => $spQ()->where('specialist_stage', $s)->count()]),
+        ];
+        $isOp = OperationPropertyTypeAssignment::where('employee_id', $id)->exists() || $req()->where('operation_employee_id', $id)->exists();
+        $isSp = SpecialistPropertyTypeAssignment::where('employee_id', $id)->exists() || $req()->where('broker_employee_id', $id)->exists();
+
+        // طلباته: المفتوحة أول (حسب موعد المتابعة) وبعدين المغلقة
+        $lastNotes = LeadRequestUpdate::where('type', 'note')
+            ->whereIn('lead_request_id', $req()->where(fn($w) => $w->where('operation_employee_id', $id)->orWhere('broker_employee_id', $id))->select('id'))
+            ->orderByDesc('created_at')->orderByDesc('id')->get(['lead_request_id', 'body', 'channel', 'created_at', 'employee_id'])
+            ->unique('lead_request_id')->keyBy('lead_request_id');
+        $requests = $req()->where(fn($w) => $w->where('operation_employee_id', $id)->orWhere('broker_employee_id', $id))
+            ->with(['lead:id,lead_code,name,phone', 'property:id,property_code,trial_property_code,name',
+                    'operationEmployee:id,full_name', 'brokerEmployee:id,full_name'])
+            ->orderByRaw("CASE WHEN request_status = 'مغلق' THEN 1 ELSE 0 END")
+            ->orderByRaw('follow_up_date IS NULL')->orderBy('follow_up_date')->orderByDesc('updated_at')
+            ->limit(500)->get()
+            ->map(fn(LeadRequest $r) => [
+                'id'           => $r->id,
+                'lead'         => $r->lead,
+                'property'     => $r->property,
+                'role'         => (int) $r->broker_employee_id === $id ? 'specialist' : ($r->broker_employee_id ? 'handed' : 'operation'),
+                'operation'    => $r->operationEmployee?->full_name,
+                'specialist'   => $r->brokerEmployee?->full_name,
+                'request_status'   => $r->request_status,
+                'operation_status' => $r->operation_status,
+                'specialist_stage' => $r->specialist_stage,
+                'agreed_amount'    => $r->agreed_amount,
+                'follow_up_date'   => $r->follow_up_date?->toDateString(),
+                'handed_over_at'   => $r->handed_over_at?->toIso8601String(),
+                'last_note'        => ($n = $lastNotes->get($r->id)) ? ['body' => $n->body, 'channel' => $n->channel, 'at' => $n->created_at->toIso8601String(), 'mine' => (int) $n->employee_id === $id] : null,
+            ]);
+
+        // سجل نشاطه بالفترة: كل سطر كتبه أو عمله على الطلبات
+        $timeline = LeadRequestUpdate::where('employee_id', $id)->whereBetween('created_at', $range)
+            ->with(['request:id,lead_id,property_id', 'request.lead:id,lead_code,name', 'request.property:id,property_code,trial_property_code'])
+            ->orderByDesc('created_at')->orderByDesc('id')->limit(400)
+            ->get(['id', 'lead_request_id', 'type', 'channel', 'body', 'next_follow_up_date', 'created_at', 'edited_at'])
+            ->map(fn($x) => [
+                'id' => $x->id, 'type' => $x->type, 'channel' => $x->channel, 'body' => $x->body,
+                'next_follow_up_date' => $x->next_follow_up_date?->toDateString(),
+                'at' => $x->created_at->toIso8601String(), 'edited' => (bool) $x->edited_at,
+                'lead' => $x->request?->lead, 'property' => $x->request?->property,
+            ]);
+
+        // نشاط كل يوم بالفترة (تحديثات مكتوبة)
+        $daily = LeadRequestUpdate::where('employee_id', $id)->where('type', 'note')->whereBetween('created_at', $range)
+            ->pluck('created_at')->groupBy(fn($d) => Carbon::parse($d)->setTimezone($tz)->toDateString())->map->count();
+        $days = [];
+        for ($d = Carbon::parse($from); $d->toDateString() <= $to; $d->addDay()) {
+            $days[] = ['date' => $d->toDateString(), 'count' => (int) ($daily[$d->toDateString()] ?? 0)];
+        }
+        $channels = LeadRequestUpdate::where('employee_id', $id)->where('type', 'note')->whereBetween('created_at', $range)
+            ->selectRaw('channel, count(*) as c')->groupBy('channel')->pluck('c', 'channel');
+        $last = LeadRequestUpdate::where('employee_id', $id)->where('type', 'note')->max('created_at');
+
+        $visits = Visit::where('assigned_employee_id', $id)->whereBetween('visit_date', [$from, $to])
+            ->with(['lead:id,lead_code,name,phone', 'property:id,property_code,trial_property_code,name'])
+            ->orderByDesc('visit_date')->orderByDesc('visit_time')->limit(200)
+            ->get(['id', 'visit_code', 'lead_id', 'property_id', 'visit_date', 'visit_time', 'status', 'location', 'notes']);
+
+        $att = \App\Models\Attendance::where('employee_id', $id)->whereBetween('date', [$from, $to])->orderByDesc('date')
+            ->get(['date', 'check_in', 'check_out', 'worked_hours', 'status', 'late_minutes', 'daily_update', 'source']);
+        $attendance = [
+            'days'      => $att->whereNotNull('check_in')->count(),
+            'late'      => $att->where('status', 'متأخر')->count(),
+            'absent'    => $att->where('status', 'غياب')->count(),
+            'leave'     => $att->where('status', 'إجازة')->count(),
+            'late_minutes' => (int) $att->sum('late_minutes'),
+            'hours'     => round((float) $att->sum('worked_hours'), 1),
+            'rows'      => $att->map(fn($a) => [
+                'date' => $a->date?->toDateString(), 'check_in' => $a->check_in, 'check_out' => $a->check_out,
+                'worked_hours' => $a->worked_hours, 'status' => $a->status, 'late_minutes' => (int) $a->late_minutes,
+                'daily_update' => $a->daily_update, 'source' => $a->source,
+            ])->values(),
+        ];
+
+        // حركاته بالنظام (سجل التدقيق): شو أضاف وعدّل وحذف
+        $audit = \App\Models\AuditLog::where('employee_id', $id)->whereBetween('created_at', $range)
+            ->orderByDesc('created_at')->limit(300)->get(['id', 'action', 'subject_type', 'subject_id', 'subject_label', 'changes', 'created_at'])
+            ->map(fn($a) => [
+                'id' => $a->id, 'action' => $a->action, 'subject' => class_basename((string) $a->subject_type),
+                'subject_id' => $a->subject_id, 'label' => $a->subject_label,
+                'fields' => is_array($a->changes) ? array_slice(array_keys($a->changes), 0, 6) : [],
+                'at' => Carbon::parse($a->created_at)->toIso8601String(),
+            ]);
+
+        return $this->success([
+            'from' => $from, 'to' => $to, 'today' => $today,
+            'employee' => [
+                'id' => $emp->id, 'full_name' => $emp->full_name, 'job_title' => $emp->job_title,
+                'department' => $emp->department?->name, 'phone' => $emp->phone, 'status' => $emp->status,
+                'active' => $emp->status === 'نشط' && !$emp->deleted_at,
+                'is_operation' => $isOp, 'is_specialist' => $isSp,
+                'op_types' => OperationPropertyTypeAssignment::where('employee_id', $id)->with('propertyType:id,name')->get()->pluck('propertyType.name')->filter()->values(),
+                'sp_types' => SpecialistPropertyTypeAssignment::where('employee_id', $id)->with('propertyType:id,name')->get()->pluck('propertyType.name')->filter()->values(),
+                'last_activity' => $last ? Carbon::parse($last)->toIso8601String() : null,
+            ],
+            'operation' => $operation, 'specialist' => $specialist,
+            'activity' => ['updates' => (int) $channels->sum(), 'by_channel' => $channels, 'daily' => $days],
+            'requests' => $requests, 'timeline' => $timeline, 'visits' => $visits,
+            'attendance' => $attendance, 'audit' => $audit,
+        ]);
+    }
+
     private function date($v): ?string
     {
         return is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) ? $v : null;

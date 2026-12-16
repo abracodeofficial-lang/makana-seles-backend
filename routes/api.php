@@ -166,6 +166,7 @@ Route::middleware('auth:sanctum')->group(function () {
     });
     Route::put('lead-request-updates/{id}', [\App\Http\Controllers\API\LeadRequestController::class, 'editUpdate']);
     Route::get('team-dashboard', [\App\Http\Controllers\API\TeamDashboardController::class, 'index']);
+    Route::get('team-dashboard/employee/{id}', [\App\Http\Controllers\API\TeamDashboardController::class, 'employee'])->whereNumber('id');
 
     // أتمتة المتابعة (ملخص صباحي + تنبيه المدير بالمتأخر)
     Route::get('lead-followup',       [\App\Http\Controllers\API\LeadFollowupController::class, 'show']);

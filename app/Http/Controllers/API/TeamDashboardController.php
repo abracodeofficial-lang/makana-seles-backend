@@ -256,7 +256,10 @@ class TeamDashboardController extends BaseController
             ->map(fn($a) => [
                 'id' => $a->id, 'action' => $a->action, 'subject' => class_basename((string) $a->subject_type),
                 'subject_id' => $a->subject_id, 'label' => $a->subject_label,
-                'fields' => is_array($a->changes) ? array_slice(array_keys($a->changes), 0, 6) : [],
+                // للتعديل: الحقل وقيمته القديمة والجديدة، للإضافة والحذف: أسماء الحقول بس
+                'fields' => collect(is_array($a->changes) ? $a->changes : [])->take(6)->map(fn($c) => is_array($c)
+                    ? ['label' => $c['label'] ?? $c['field'] ?? '', 'old' => $a->action === 'updated' ? ($c['old'] ?? null) : null, 'new' => $a->action === 'updated' ? ($c['new'] ?? null) : null]
+                    : ['label' => (string) $c, 'old' => null, 'new' => null])->values(),
                 'at' => Carbon::parse($a->created_at)->toIso8601String(),
             ]);
 

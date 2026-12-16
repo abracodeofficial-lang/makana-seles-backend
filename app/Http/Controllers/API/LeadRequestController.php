@@ -278,6 +278,10 @@ class LeadRequestController extends BaseController
             'operation_employee_id.required' => 'اختار موظف الأوبريشن',
         ]);
         $old = $r->operation_employee_id;
+        // بس الأوبريشن اللي الطلب عنده بيقدر ينقله لغيره (النقل الجماعي للمدير من صفحة نقل الطلبات)
+        if ($old && (int) $old !== (int) $request->user()->id) {
+            return $this->error("بس {$this->name($old)} بيقدر ينقل هاد الطلب — الطلب عنده", 403);
+        }
         if ((int) $old === (int) $data['operation_employee_id']) return $this->error('الطلب أصلاً عند هاد الموظف', 422);
         $r->update($data);
         Svc::log($r, $old

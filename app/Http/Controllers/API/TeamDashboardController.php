@@ -251,7 +251,9 @@ class TeamDashboardController extends BaseController
         ];
 
         // حركاته بالنظام (سجل التدقيق): شو أضاف وعدّل وحذف
+        // (تحديثات الطلبات مش هون — هي بسجل النشاط)
         $audit = \App\Models\AuditLog::where('employee_id', $id)->whereBetween('created_at', $range)
+            ->whereNotIn('subject_type', ['LeadRequestUpdate', 'LeadRequestUpdateRevision'])
             ->orderByDesc('created_at')->limit(300)->get(['id', 'action', 'subject_type', 'subject_id', 'subject_label', 'changes', 'created_at'])
             ->map(fn($a) => [
                 'id' => $a->id, 'action' => $a->action, 'subject' => class_basename((string) $a->subject_type),

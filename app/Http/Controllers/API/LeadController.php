@@ -262,6 +262,23 @@ class LeadController extends BaseController
         $old = $lead->properties()->pluck('property_code')->all();
         $lead->properties()->sync($ids);
         \App\Support\AuditTrail::relationChanged($lead, 'properties', $old, $lead->properties()->pluck('property_code')->all());
+        $this->fillFromProperty($lead, $ids);
+    }
+
+    // نوع العقار والاتجاه والميزانية وفئة السعر بتنعبّى تلقائياً من أول عقار مربوط (ما عادت بالفورم)
+    private function fillFromProperty(Lead $lead, array $ids): void
+    {
+        if (empty($ids)) return;
+        $p = Property::find($ids[0]);
+        if (!$p) return;
+        $fill = ['property_type_id' => $p->property_type_id];
+        if (in_array($p->direction, self::DIRECTIONS, true)) $fill['direction'] = $p->direction;
+        if ($p->listed_price !== null && (float) $p->listed_price > 0) {
+            $price = (float) $p->listed_price;
+            $fill['budget'] = $price;
+            $fill['price_category'] = $price < 4_000_000 ? 'أقل من 4M' : ($price <= 10_000_000 ? 'بين 4-10M' : 'أعلى من 10M');
+        }
+        $lead->update(array_filter($fill, fn($v) => $v !== null));
     }
 
     // GET /api/leads/property-lookup?code=RE-2026-001 — بيانات عقار بالكود لربطه بالمهتم

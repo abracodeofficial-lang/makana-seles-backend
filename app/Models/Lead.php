@@ -9,6 +9,9 @@ class Lead extends Model
 {
     use \App\Support\TracksDeletion;
 
+    // رقم الجوال بينحفظ بدون مسافات
+    public function setPhoneAttribute($value): void { $this->attributes['phone'] = \App\Support\Phone::strip($value); }
+
     protected $fillable = [
         'lead_code', 'name', 'phone',
         'applicant_type', 'source',

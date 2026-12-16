@@ -24,7 +24,7 @@ class LeadController extends BaseController
     {
         if ($request->search)        $query->where(function($q) use ($request) {
             $q->where('name','like',"%{$request->search}%")
-              ->orWhere('phone','like',"%{$request->search}%")
+              ->orWhere('phone','like','%' . \App\Support\Phone::strip($request->search) . '%')
               ->orWhere('lead_code','like',"%{$request->search}%")
               ->orWhereHas('properties', fn($p) => $p->where('property_code', 'like', "%{$request->search}%"));
         });
@@ -37,7 +37,7 @@ class LeadController extends BaseController
         if ($request->operation_status)  $query->where('operation_status', $request->operation_status);
         if ($request->specialist_stage)  $query->where('specialist_stage', $request->specialist_stage);
         if ($request->name)              $query->where('name', 'like', "%{$request->name}%");
-        if ($request->phone)             $query->where('phone', 'like', "%{$request->phone}%");
+        if ($request->phone)             $query->where('phone', 'like', '%' . \App\Support\Phone::strip($request->phone) . '%');
         if ($request->budget_min)        $query->where('budget', '>=', $request->budget_min);
         if ($request->budget_max)        $query->where('budget', '<=', $request->budget_max);
         if ($request->date_from)         $query->whereDate('created_at', '>=', $request->date_from);

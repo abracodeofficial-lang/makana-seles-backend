@@ -36,7 +36,7 @@ class OwnerController extends BaseController
             $query->where(function ($q) use ($request) {
                 $q->where('name', 'like', "%{$request->search}%")
                   ->orWhere('owner_code', 'like', "%{$request->search}%")
-                  ->orWhere('phone', 'like', "%{$request->search}%");
+                  ->orWhere('phone', 'like', '%' . \App\Support\Phone::strip($request->search) . '%');
             });
         }
         if ($request->type)             $query->where('type', $request->type);

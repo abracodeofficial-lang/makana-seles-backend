@@ -9,6 +9,10 @@ class Owner extends Model
 {
     use \App\Support\TracksDeletion;
 
+    // أرقام الجوال والواتساب بتنحفظ بدون مسافات
+    public function setPhoneAttribute($value): void    { $this->attributes['phone'] = \App\Support\Phone::strip($value); }
+    public function setWhatsappAttribute($value): void { $this->attributes['whatsapp'] = \App\Support\Phone::strip($value); }
+
     protected $fillable = [
         'owner_code', 'name', 'type', 'phone', 'whatsapp', 'email', 'city_id', 'address',
         'exclusive_status', 'brokerage_status', 'auction_status',

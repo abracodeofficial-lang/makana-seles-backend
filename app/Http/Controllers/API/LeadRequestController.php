@@ -278,6 +278,10 @@ class LeadRequestController extends BaseController
             'operation_employee_id.required' => 'اختار موظف الأوبريشن',
         ]);
         $old = $r->operation_employee_id;
+        // بعد التسليم للأخصائي الأوبريشن بيثبت — حتى لو نفس الموظف أوبريشن وأخصائي
+        if ($r->broker_employee_id) {
+            return $this->error('الطلب صار عند الأخصائي — ما بيتغيّر الأوبريشن بعد التسليم', 403);
+        }
         // بس الأوبريشن اللي الطلب عنده بيقدر ينقله لغيره (النقل الجماعي للمدير من صفحة نقل الطلبات)
         if ($old && (int) $old !== (int) $request->user()->id) {
             return $this->error("بس {$this->name($old)} بيقدر ينقل هاد الطلب — الطلب عنده", 403);

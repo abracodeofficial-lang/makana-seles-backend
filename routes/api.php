@@ -165,6 +165,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::delete('{id}',                   'destroy');
     });
     Route::put('lead-request-updates/{id}', [\App\Http\Controllers\API\LeadRequestController::class, 'editUpdate']);
+    Route::get('team-roles', [\App\Http\Controllers\API\TeamRolesController::class, 'index']);
     Route::get('team-dashboard', [\App\Http\Controllers\API\TeamDashboardController::class, 'index']);
     Route::get('team-dashboard/employee/{id}', [\App\Http\Controllers\API\TeamDashboardController::class, 'employee'])->whereNumber('id');
 

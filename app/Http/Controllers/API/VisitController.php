@@ -21,6 +21,16 @@ class VisitController extends BaseController
         if ($request->employee_id) $query->where('assigned_employee_id', $request->employee_id);
         if ($request->lead_id)     $query->where('lead_id', $request->lead_id);
 
+        // الحالية والقادمة بس: من اليوم وطالع، بدون الملغية والمنتهية، والأقرب أول
+        $upcoming = $request->boolean('upcoming');
+        if ($upcoming) {
+            $query->whereDate('visit_date', '>=', now(config('app.business_timezone'))->toDateString())
+                ->whereNotIn('status', ['ملغية', 'تمت'])
+                ->orderBy('visit_date')->orderBy('visit_time');
+        } else {
+            $query->latest('visit_date');
+        }
+
         $stats = [
             'total'     => Visit::count(),
             'today'     => Visit::whereDate('visit_date', today())->count(),
@@ -28,7 +38,7 @@ class VisitController extends BaseController
             'done'      => Visit::where('status','تمت')->count(),
         ];
 
-        return response()->json(['status'=>true,'stats'=>$stats,'data'=>$query->latest('visit_date')->paginate(15)->toArray()]);
+        return response()->json(['status'=>true,'stats'=>$stats,'data'=>$query->paginate($upcoming ? 100 : 15)->toArray()]);
     }
 
     public function store(Request $request): JsonResponse

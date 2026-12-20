@@ -107,7 +107,7 @@ class LeadRequestController extends BaseController
         if ($manager) {
             $assigned = $role === 'operation'
                 ? \App\Models\OperationPropertyTypeAssignment::pluck('employee_id')
-                : \App\Models\SpecialistPropertyTypeAssignment::pluck('employee_id');
+                : \App\Models\SpecialistPropertyTypeAssignment::pluck('employee_id')->merge(Employee::where('is_specialist', true)->pluck('id'));
             $ids = LeadRequest::whereNotNull($col)->distinct()->pluck($col)->merge($assigned)->unique();
             $employees = Employee::whereIn('id', $ids)->orderBy('full_name')->get(['id', 'full_name']);
         }

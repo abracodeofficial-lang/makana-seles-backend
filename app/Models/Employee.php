@@ -18,7 +18,7 @@ class Employee extends Authenticatable
         'password', 'address', 'marital_status', 'status',
         'department_id', 'job_title', 'contract_type_id', 'shift_id', 'hire_date',
         'basic_salary', 'housing_allowance', 'transport_allowance',
-        'phone_allowance', 'other_allowances', 'commission_rate', 'min_sales_target',
+        'phone_allowance', 'other_allowances', 'commission_rate', 'min_sales_target', 'is_specialist',
     ];
 
     protected $hidden = ['password', 'remember_token'];
@@ -37,6 +37,7 @@ class Employee extends Authenticatable
 
     protected $casts = [
         'hire_date'    => 'date',
+        'is_specialist' => 'boolean',
         'basic_salary' => 'decimal:2',
         'housing_allowance'   => 'decimal:2',
         'transport_allowance' => 'decimal:2',

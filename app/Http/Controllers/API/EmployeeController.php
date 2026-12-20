@@ -164,20 +164,56 @@ class EmployeeController extends BaseController
         return $this->success($employee->load('department'), 'تم إضافة الموظف بنجاح', 201);
     }
 
+    // POST /api/employees/quick-specialist — أخصائي بالاسم والجوال بس، بدون حساب دخول
+    // (بيظهر بقائمة التسليم وبأداء الفريق. الدخول بيتفعّل لما ينضاف إيميل وكلمة مرور ومجموعة صلاحيات)
+    public function storeQuickSpecialist(Request $request): JsonResponse
+    {
+        $u = $request->user();
+        if (!$u->isAdmin() && !$u->hasPermission('employees', 'add')) {
+            return $this->error('ليس لديك صلاحية لتنفيذ هذا الإجراء', 403);
+        }
+        $this->cleanPhones($request);
+        $data = $request->validate([
+            'full_name' => 'required|string|max:255',
+            'phone'     => ['required', 'string', 'regex:/^\+?\d{9,15}$/', 'unique:employees'],
+        ], [
+            'full_name.required' => 'الاسم مطلوب',
+            'phone.required'     => 'رقم الجوال مطلوب',
+            'phone.regex'        => 'رقم الجوال غير صحيح',
+            'phone.unique'       => 'رقم الجوال مسجّل مسبقاً لموظف آخر',
+        ]);
+
+        $employee = Employee::create($data + [
+            'whatsapp'      => $data['phone'],
+            'job_title'     => 'أخصائي مبيعات',
+            'department_id' => \App\Models\Department::where('name', 'المبيعات')->value('id'),
+            'is_specialist' => true,
+            // كلمة عشوائية ما حدا بيعرفها — الحساب ما بينفتح لحد ما المسؤول يعيّن وحدة
+            'password'      => Hash::make(\Illuminate\Support\Str::random(40)),
+        ]);
+
+        return $this->success($employee->fresh('department'), 'تم إضافة الأخصائي', 201);
+    }
+
     // PUT /api/employees/{id}
     public function update(Request $request, int $id): JsonResponse
     {
         $employee = Employee::findOrFail($id);
 
         $this->cleanPhones($request);
+        // اللي انضاف بالاسم والجوال بس: باقي بياناته بتتكمّل وقت ما تتوفر
+        $req = fn(string $field) => $employee->{$field} ? 'required' : 'nullable';
         $data = $request->validate([
             'whatsapp'         => 'nullable|string|max:30',
+            'is_specialist'    => 'sometimes|boolean',
+            // الهوية بتنكتب مرة وحدة (إذا كانت فاضية)
+            ...($employee->national_id ? [] : ['national_id' => 'nullable|string|max:255|unique:employees,national_id,' . $id]),
             // مطلوبة دائماً
             'full_name'        => 'required|string|max:255',
             'phone'            => 'required|string|unique:employees,phone,' . $id,
-            'email'            => 'required|email|unique:employees,email,' . $id,
-            'address'          => 'required|string',
-            'marital_status'   => 'required|in:أعزب,متزوج,مطلق,أرمل',
+            'email'            => $req('email') . '|email|unique:employees,email,' . $id,
+            'address'          => $req('address') . '|string',
+            'marital_status'   => $req('marital_status') . '|in:أعزب,متزوج,مطلق,أرمل',
             // اختيارية
             'status'           => 'nullable|in:نشط,إيقاف مؤقت,منتهي',
             'department_id'    => 'nullable|exists:departments,id',
@@ -188,6 +224,7 @@ class EmployeeController extends BaseController
         ], [
             'full_name.required'      => 'الاسم الكامل مطلوب',
             'full_name.max'           => 'الاسم لا يتجاوز 255 حرفاً',
+            'national_id.unique'      => 'رقم الهوية مسجّل مسبقاً لموظف آخر',
             'phone.required'          => 'رقم الهاتف مطلوب',
             'phone.unique'            => 'رقم الهاتف مسجّل مسبقاً لموظف آخر',
             'email.required'          => 'البريد الإلكتروني مطلوب',
@@ -382,7 +419,7 @@ class EmployeeController extends BaseController
             return $this->error('ليس لديك صلاحية لتنفيذ هذا الإجراء', 403);
         }
 
-        $employees = Employee::whereNull('welcome_email_sent_at')->get();
+        $employees = Employee::whereNull('welcome_email_sent_at')->whereNotNull('email')->get();
 
         $sent = 0;
         foreach ($employees as $employee) {

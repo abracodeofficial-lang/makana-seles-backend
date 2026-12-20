@@ -78,6 +78,7 @@ class TeamDashboardController extends BaseController
         $opIds = OperationPropertyTypeAssignment::pluck('employee_id')
             ->merge($opOpen->keys())->merge($opNew->keys())->unique()->filter();
         $spIds = SpecialistPropertyTypeAssignment::pluck('employee_id')
+            ->merge(Employee::where('is_specialist', true)->pluck('id'))
             ->merge($spOpen->keys())->merge($spReceived->keys())->unique()->filter();
         $people = Employee::withTrashed()->whereIn('id', $opIds->merge($spIds)->unique())
             ->get(['id', 'full_name', 'job_title', 'status', 'deleted_at'])->keyBy('id');
@@ -177,7 +178,7 @@ class TeamDashboardController extends BaseController
             'stages'      => collect(Lead::SPECIALIST_STAGES)->mapWithKeys(fn($s) => [$s => $spQ()->where('specialist_stage', $s)->count()]),
         ];
         $isOp = OperationPropertyTypeAssignment::where('employee_id', $id)->exists() || $req()->where('operation_employee_id', $id)->exists();
-        $isSp = SpecialistPropertyTypeAssignment::where('employee_id', $id)->exists() || $req()->where('broker_employee_id', $id)->exists();
+        $isSp = $emp->is_specialist || SpecialistPropertyTypeAssignment::where('employee_id', $id)->exists() || $req()->where('broker_employee_id', $id)->exists();
 
         // طلباته: المفتوحة أول (حسب موعد المتابعة) وبعدين المغلقة
         $lastNotes = LeadRequestUpdate::where('type', 'note')

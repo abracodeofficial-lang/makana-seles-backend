@@ -225,6 +225,8 @@ class LeadController extends BaseController
     {
         $lead = Lead::findOrFail($id);
         $request->validate([
+            'name'           => 'nullable|string|max:255',
+            'applicant_type' => 'sometimes|required|in:' . implode(',', self::APPLICANT_TYPES),
             'request_status' => 'nullable|in:مفتوح,مغلق',
             'update_status'  => 'nullable|in:' . implode(',', Lead::UPDATE_STATUSES),
             'update_date'    => 'nullable|date',

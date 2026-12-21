@@ -271,6 +271,7 @@ class PropertyController extends BaseController
             'ad_license_expiry'  => 'nullable|date',
             'fal_license_number' => 'nullable|string|max:50',
             'listing_purpose'    => 'nullable|in:بيع,إيجار',
+            'status'             => 'sometimes|required|in:متاح,محجوز,مباع,قيد المراجعة',
         ]);
         $property->update($this->fillDefaults($this->resolveArea($request->except(['property_code', 'created_by']))));
         return $this->success($property->fresh(['owner', 'propertyType', 'city']), 'تم تحديث العقار');

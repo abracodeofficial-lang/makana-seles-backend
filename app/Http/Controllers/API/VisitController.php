@@ -68,7 +68,7 @@ class VisitController extends BaseController
                 'موعد زيارة جديد',
                 "لديك موعد زيارة بتاريخ {$data['visit_date']} الساعة {$data['visit_time']}",
                 'تحذير',
-                "/visits/{$visit->id}"
+                "/my-requests"
             );
         }
 

@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\API;
 
-use App\Models\{Employee, Lead, LeadRequest, LeadRequestUpdate, NotificationLog};
+use App\Models\{Employee, Lead, LeadRequest, LeadRequestUpdate, NotificationLog, Visit};
 use App\Services\LeadRequestService as Svc;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -89,6 +89,63 @@ class LeadRequestController extends BaseController
             });
 
         return response()->json(['status' => true, 'role' => $role, 'data' => $rows]);
+    }
+
+    // زيارات الموظف: زيارات عملائه بهالدور + الزيارات المسندة إله. المدير بدون اختيار موظف: الكل
+    private function visitsQuery(string $col, bool $manager, $who)
+    {
+        return Visit::whereHas('lead')->when(!$manager || $who || $col === 'broker_employee_id', fn($q) => $q->where(fn($w) => $w
+            ->whereHas('lead.requests', fn($r) => $who ? $r->where($col, $who) : $r->whereNotNull($col))
+            ->when($who, fn($x) => $x->orWhere('assigned_employee_id', $who), fn($x) => $x->orWhereNotNull('assigned_employee_id'))));
+    }
+
+    // GET /api/lead-requests/visits?role=&employee_id= — "الزيارات المجدولة" بشاشة لوحتي
+    public function visits(Request $request): JsonResponse
+    {
+        [$role, $col, $manager, $who] = $this->scope($request);
+        $today = now(config('app.business_timezone'))->toDateString();
+
+        $rows = $this->visitsQuery($col, $manager, $who)
+            ->with(['lead:id,lead_code,name,phone', 'property:id,name,property_code', 'assignedEmployee:id,full_name'])
+            ->orderBy('visit_date')->orderBy('visit_time')->get()
+            ->map(function (Visit $v) use ($today) {
+                $d = $v->visit_date->toDateString();
+                return [
+                    'id'                => $v->id,
+                    'visit_code'        => $v->visit_code,
+                    'lead'              => $v->lead,
+                    'property'          => $v->property,
+                    'location'          => $v->location,
+                    'visit_date'        => $d,
+                    'visit_time'        => $v->visit_time?->format('H:i'),
+                    'assigned_employee' => $v->assignedEmployee,
+                    'status'            => $v->status,
+                    // متأخرة: عدّى موعدها ولسا ما انكتب عليها تمت أو ملغية
+                    'state'             => in_array($v->status, ['تمت', 'ملغية'], true) ? $v->status
+                        : ($d === $today ? 'اليوم' : ($d < $today ? 'متأخرة' : 'قادمة')),
+                ];
+            });
+        return response()->json(['status' => true, 'role' => $role, 'data' => $rows]);
+    }
+
+    // PATCH /api/lead-requests/visits/{id} — شو صار بالزيارة
+    public function visitStatus(Request $request, int $id): JsonResponse
+    {
+        $data = $request->validate(['status' => 'required|in:مجدولة,مؤكدة,تمت,ملغية']);
+        $user = $request->user();
+        $visit = Visit::with('lead')->findOrFail($id);
+        $mine = $user->isAdmin() || $user->hasPermission('leads', 'approve') || (int) $visit->assigned_employee_id === (int) $user->id
+            || LeadRequest::where('lead_id', $visit->lead_id)
+                ->where(fn($q) => $q->where('operation_employee_id', $user->id)->orWhere('broker_employee_id', $user->id))->exists();
+        if (!$mine) return $this->error('الزيارة مش لعميل عندك', 403);
+
+        DB::transaction(function () use ($visit, $data) {
+            $visit->update($data);
+            // ملخص المهتم بيمشي مع آخر زيارة إله بس
+            $latest = Visit::where('lead_id', $visit->lead_id)->orderByDesc('visit_date')->orderByDesc('id')->value('id');
+            if ($visit->lead && $latest === $visit->id) $visit->lead->update(['visit_status' => $data['status']]);
+        });
+        return $this->success(null, 'تم تحديث حالة الزيارة');
     }
 
     // GET /api/lead-requests/board?role=specialist|operation&employee_id=

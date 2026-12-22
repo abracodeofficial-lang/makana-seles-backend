@@ -148,12 +148,12 @@ class LeadRequestController extends BaseController
         $data = $request->validate([
             'body'                => 'required|string|max:5000',
             'channel'             => 'required|in:' . implode(',', LeadRequestUpdate::CHANNELS),
-            'next_follow_up_date' => 'nullable|date_format:Y-m-d',
-        ], ['body.required' => 'اكتب التحديث', 'channel.required' => 'اختار قناة التواصل']);
+            'next_follow_up_date' => 'required|date_format:Y-m-d',
+        ], ['body.required' => 'اكتب التحديث', 'channel.required' => 'اختار قناة التواصل', 'next_follow_up_date.required' => 'حدد موعد المتابعة الجاية']);
 
         DB::transaction(function () use ($r, $data, $request) {
             $r->updates()->create($data + ['employee_id' => $request->user()->id, 'type' => 'note']);
-            $r->follow_up_date = $data['next_follow_up_date'] ?? null;
+            $r->follow_up_date = $data['next_follow_up_date'];
             $r->touch();
             $r->save();
         });
@@ -169,8 +169,9 @@ class LeadRequestController extends BaseController
         $data = $request->validate([
             'body'                => 'required|string|max:5000',
             'channel'             => 'required|in:' . implode(',', LeadRequestUpdate::CHANNELS) . ',سابق',
-            'next_follow_up_date' => 'nullable|date_format:Y-m-d',
-        ], ['body.required' => 'اكتب التحديث']);
+            // التحديثات القديمة اللي بدون موعد بتنعدّل عادي، بس الموعد الموجود ما بينمسح
+            'next_follow_up_date' => ($u->next_follow_up_date ? 'required' : 'nullable') . '|date_format:Y-m-d',
+        ], ['body.required' => 'اكتب التحديث', 'next_follow_up_date.required' => 'حدد موعد المتابعة الجاية']);
         $data['next_follow_up_date'] = $data['next_follow_up_date'] ?? null;
 
         $same = trim($u->body) === trim($data['body']) && $u->channel === $data['channel']

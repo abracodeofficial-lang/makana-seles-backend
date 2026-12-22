@@ -20,7 +20,7 @@ class LeadRequestController extends BaseController
 
     private function name(?int $id): string
     {
-        return $id ? (Employee::withTrashed()->whereKey($id)->value('full_name') ?? '—') : '—';
+        return ($id ? Employee::withTrashed()->find($id)?->short_name : null) ?? '—';
     }
 
     // الإشعار تكميلي — فشله ما بيلغي العملية اللي انحفظت
@@ -195,7 +195,7 @@ class LeadRequestController extends BaseController
                 'follow_up_date'   => $f,
                 'follow_up_state'  => !$f ? null : ($f === $today ? 'اليوم' : ($f < $today ? 'متأخر' : 'قادم')),
                 'notes_count'      => $r->notes_count,
-                'last_note'        => $n ? ['body' => $n->body, 'channel' => $n->channel, 'by' => $n->employee?->full_name, 'at' => $n->created_at] : null,
+                'last_note'        => $n ? ['body' => $n->body, 'channel' => $n->channel, 'by' => $n->employee?->short_name, 'at' => $n->created_at] : null,
                 'last_activity_at' => $n?->created_at ?? $r->updated_at,
             ];
         })->sortBy(fn($x) => $x['follow_up_date'] ?? '9999-12-31')->values();

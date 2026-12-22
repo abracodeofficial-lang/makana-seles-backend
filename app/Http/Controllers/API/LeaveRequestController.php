@@ -144,7 +144,7 @@ class LeaveRequestController extends BaseController
             // silent: استيراد جماعي من الإكسل بدون ما ينضرب الموظف بعشرات الإشعارات
             if ($employee->id !== $user->id && !$request->boolean('silent')) {
                 NotificationLog::send($employee->id, "تم تسجيل {$typeName} بسجلك",
-                    "سجّل {$user->full_name} {$typeName} معتمدة من {$data['from_date']} إلى {$data['to_date']} (أرشفة)", 'معلومة', '/leaves');
+                    "سجّل {$user->short_name} {$typeName} معتمدة من {$data['from_date']} إلى {$data['to_date']} (أرشفة)", 'معلومة', '/leaves');
             }
             $msg = $remaining !== null && $remaining < $days
                 ? "تم تسجيل الإجازة كمعتمدة — تنبيه: تجاوزت الرصيد (كان متبقي {$remaining} يوم)"
@@ -154,12 +154,12 @@ class LeaveRequestController extends BaseController
 
         NotificationLog::sendToApprovers('leave_requests', "طلب {$typeName} جديد",
             $onBehalf
-                ? "قدّم {$user->full_name} عن {$employee->full_name} طلب {$typeName} من {$data['from_date']} إلى {$data['to_date']} — بانتظار الموافقة"
-                : "قدم {$employee->full_name} طلب {$typeName} من {$data['from_date']} إلى {$data['to_date']}",
+                ? "قدّم {$user->short_name} عن {$employee->short_name} طلب {$typeName} من {$data['from_date']} إلى {$data['to_date']} — بانتظار الموافقة"
+                : "قدم {$employee->short_name} طلب {$typeName} من {$data['from_date']} إلى {$data['to_date']}",
             'معلومة', '/leaves');
         if ($onBehalf) {
             NotificationLog::send($employee->id, "تم تقديم {$typeName} عنك",
-                "قدّم {$user->full_name} عنك طلب {$typeName} من {$data['from_date']} إلى {$data['to_date']}", 'معلومة', '/leaves');
+                "قدّم {$user->short_name} عنك طلب {$typeName} من {$data['from_date']} إلى {$data['to_date']}", 'معلومة', '/leaves');
         }
 
         return $this->success($req->load('leaveType'), 'تم إرسال طلب الإجازة بنجاح', 201);
@@ -174,7 +174,7 @@ class LeaveRequestController extends BaseController
         $req->approveByManager($request->user()->id, $request->notes);
         NotificationLog::send($req->employee_id, 'موافقة المدير على إجازتك', 'وافق المدير على طلب إجازتك وهو الآن قيد مراجعة HR', 'معلومة');
         NotificationLog::sendToApprovers('leave_requests', 'طلب إجازة بانتظار اعتماد HR',
-            "وافق المدير على طلب إجازة {$req->employee->full_name} — بانتظار اعتماد الموارد البشرية",
+            "وافق المدير على طلب إجازة {$req->employee->short_name} — بانتظار اعتماد الموارد البشرية",
             'معلومة', '/leaves');
         return $this->success(null, 'تمت الموافقة وإحالتها لـ HR');
     }
@@ -248,7 +248,7 @@ class LeaveRequestController extends BaseController
         $req->clarify($request->clarification);
 
         NotificationLog::sendToApprovers('leave_requests', 'رد الموظف على الاستفسار',
-            "رد {$req->employee->full_name} على استفساركم بخصوص طلب الإجازة {$req->request_number}: {$request->clarification}",
+            "رد {$req->employee->short_name} على استفساركم بخصوص طلب الإجازة {$req->request_number}: {$request->clarification}",
             'معلومة', '/leaves');
 
         return $this->success($req->fresh(), 'تم إرسال التوضيح، الطلب أصبح قيد المراجعة مجدداً');

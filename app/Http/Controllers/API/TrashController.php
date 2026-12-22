@@ -29,7 +29,7 @@ class TrashController extends BaseController
             'property_images' => ['label' => 'صور العقارات', 'model' => PropertyImage::class,
                 'row' => fn($m) => [$m->file_name, Property::withTrashed()->whereKey($m->property_id)->value('property_code')]],
             'employee_documents' => ['label' => 'مستندات الموظفين', 'model' => EmployeeDocument::class,
-                'row' => fn($m) => [$m->name ?: $m->file_name, Employee::withTrashed()->whereKey($m->employee_id)->value('full_name')]],
+                'row' => fn($m) => [$m->name ?: $m->file_name, Employee::withTrashed()->find($m->employee_id)?->short_name]],
             'contact_lists' => ['label' => 'قوائم الأرقام', 'model' => ContactList::class,
                 'row' => fn($m) => [$m->name, $m->audience]],
             'wa_campaigns' => ['label' => 'حملات واتساب', 'model' => WaCampaign::class,
@@ -41,9 +41,9 @@ class TrashController extends BaseController
             'property_types' => ['label' => 'أنواع العقارات', 'model' => PropertyType::class,
                 'row' => fn($m) => [$m->name, null]],
             'operation_assignments' => ['label' => 'تخصيص الأوبريشن', 'model' => OperationPropertyTypeAssignment::class,
-                'row' => fn($m) => [$m->employee?->full_name ?: '—', $m->propertyType?->name]],
+                'row' => fn($m) => [$m->employee?->short_name ?: '—', $m->propertyType?->name]],
             'specialist_assignments' => ['label' => 'تخصيص الأخصائيين', 'model' => \App\Models\SpecialistPropertyTypeAssignment::class,
-                'row' => fn($m) => [$m->employee?->full_name ?: '—', $m->propertyType?->name]],
+                'row' => fn($m) => [$m->employee?->short_name ?: '—', $m->propertyType?->name]],
             'shifts' => ['label' => 'الورديات', 'model' => Shift::class,
                 'row' => fn($m) => [$m->name, $join($m->start_time, $m->end_time)]],
             'leave_types' => ['label' => 'أنواع الإجازات', 'model' => LeaveType::class,
@@ -53,7 +53,7 @@ class TrashController extends BaseController
             'permission_groups' => ['label' => 'مجموعات الصلاحيات', 'model' => PermissionGroup::class,
                 'row' => fn($m) => [$m->name, $m->description]],
             'notifications' => ['label' => 'الإشعارات', 'model' => NotificationLog::class,
-                'row' => fn($m) => [$m->title, $m->employee?->full_name]],
+                'row' => fn($m) => [$m->title, $m->employee?->short_name]],
         ];
     }
 
@@ -80,7 +80,7 @@ class TrashController extends BaseController
         if (!$type) return $this->error('نوع غير معروف', 422);
 
         $page  = $type['model']::onlyTrashed()->latest('deleted_at')->paginate(20);
-        $names = Employee::withTrashed()->whereIn('id', $page->pluck('deleted_by')->filter())->pluck('full_name', 'id');
+        $names = Employee::withTrashed()->whereIn('id', $page->pluck('deleted_by')->filter())->get()->pluck('short_name', 'id');
 
         return response()->json([
             'status' => true,

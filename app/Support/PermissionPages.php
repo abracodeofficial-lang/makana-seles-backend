@@ -11,6 +11,7 @@ class PermissionPages
             'properties'     => 'العقارات',
             'publishing'     => 'النشر',
             'marketing'      => 'التصميم والتسويق',
+            'broadcast'      => 'رسائل واتساب',
             'owners'         => 'الملاك',
             'leads'          => 'المهتمون',
             'employees'      => 'الموظفون',

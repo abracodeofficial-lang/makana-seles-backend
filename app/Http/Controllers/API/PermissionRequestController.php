@@ -42,7 +42,7 @@ class PermissionRequestController extends BaseController
         $perm = PermissionRequest::create($data);
 
         NotificationLog::sendToApprovers('permissions', 'طلب إذن جديد',
-            "قدم {$employee->full_name} طلب إذن ({$data['type']})",
+            "قدم {$employee->short_name} طلب إذن ({$data['type']})",
             'معلومة', '/permissions');
 
         return $this->success($perm, 'تم إرسال طلب الإذن بنجاح', 201);
@@ -90,7 +90,7 @@ class PermissionRequestController extends BaseController
         $perm->clarify($request->clarification);
 
         NotificationLog::sendToApprovers('permissions', 'رد الموظف على الاستفسار',
-            "رد {$perm->employee->full_name} على استفساركم بخصوص طلب الإذن {$perm->request_number}: {$request->clarification}",
+            "رد {$perm->employee->short_name} على استفساركم بخصوص طلب الإذن {$perm->request_number}: {$request->clarification}",
             'معلومة', '/permissions');
 
         return $this->success($perm->fresh(), 'تم إرسال التوضيح، الطلب أصبح قيد المراجعة مجدداً');

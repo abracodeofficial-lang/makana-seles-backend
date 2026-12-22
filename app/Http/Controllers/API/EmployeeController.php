@@ -157,7 +157,7 @@ class EmployeeController extends BaseController
         NotificationLog::send(
             $request->user()->id,
             'تم إضافة موظف جديد',
-            "تم إضافة الموظف {$employee->full_name} برقم {$employee->employee_number}",
+            "تم إضافة الموظف {$employee->short_name} برقم {$employee->employee_number}",
             'نجاح'
         );
 
@@ -243,7 +243,7 @@ class EmployeeController extends BaseController
         NotificationLog::send(
             $request->user()->id,
             'تحديث بيانات موظف',
-            "تم تحديث بيانات الموظف {$employee->full_name}",
+            "تم تحديث بيانات الموظف {$employee->short_name}",
             'معلومة'
         );
 

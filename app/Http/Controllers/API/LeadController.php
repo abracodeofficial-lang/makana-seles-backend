@@ -111,14 +111,14 @@ class LeadController extends BaseController
         $opIds = OperationPropertyTypeAssignment::pluck('employee_id')
             ->merge(Lead::whereNotNull('operation_employee_id')->distinct()->pluck('operation_employee_id'))->unique();
         $byOperation = Employee::whereIn('id', $opIds)->orderBy('full_name')->get(['id', 'full_name'])
-            ->map(fn($e) => ['id' => $e->id, 'label' => $e->full_name, 'count' => (int) ($opCounts[$e->id] ?? 0)])->values();
+            ->map(fn($e) => ['id' => $e->id, 'label' => $e->short_name, 'count' => (int) ($opCounts[$e->id] ?? 0)])->values();
 
         // الأخصائيين: أي حدا انحوّلوله مهتمين
         $spCounts = $countBy('specialist_id', 'broker_employee_id');
         $spIds = Lead::whereNotNull('broker_employee_id')->distinct()->pluck('broker_employee_id')
             ->merge(\App\Models\SpecialistPropertyTypeAssignment::pluck('employee_id'))->unique();
         $bySpecialist = Employee::whereIn('id', $spIds)->orderBy('full_name')->get(['id', 'full_name'])
-            ->map(fn($e) => ['id' => $e->id, 'label' => $e->full_name, 'count' => (int) ($spCounts[$e->id] ?? 0)])->values();
+            ->map(fn($e) => ['id' => $e->id, 'label' => $e->short_name, 'count' => (int) ($spCounts[$e->id] ?? 0)])->values();
 
         return response()->json([
             'status'        => true,

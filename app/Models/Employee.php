@@ -201,6 +201,19 @@ class Employee extends Authenticatable
         return true;
     }
 
+    // الاسم للعرض: الأول والأخير بس، والمركب بيضل كامل (نفس shortName بالواجهة)
+    public function getShortNameAttribute(): string
+    {
+        $words = preg_split('/\s+/u', trim((string) $this->full_name), -1, PREG_SPLIT_NO_EMPTY);
+        $parts = [];
+        foreach ($words as $i => $w) {
+            $joined = $i > 0 && (preg_match('/^(عبد|[أا]بو|[أا]م|بن|[اإ]بن|آل|ال)$/u', $words[$i - 1]) || preg_match('/^(الله|الدين|الرحمن)$/u', $w));
+            if ($joined) $parts[count($parts) - 1] .= " $w";
+            else $parts[] = $w;
+        }
+        return count($parts) > 2 ? $parts[0] . ' ' . end($parts) : implode(' ', $parts);
+    }
+
     // تعديل بيانات العقار (إضافة/تعديل/حذف/صور/ملفات) للي عنده صلاحية تعديل العقارات بس
     public function canWriteProperties(): bool
     {

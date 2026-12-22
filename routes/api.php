@@ -262,7 +262,7 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     // رسائل واتساب جماعية (ملاك / مهتمين)
-    Route::prefix('broadcast')->controller(\App\Http\Controllers\API\BroadcastController::class)->group(function () {
+    Route::prefix('broadcast')->middleware('can:broadcast.view')->controller(\App\Http\Controllers\API\BroadcastController::class)->group(function () {
         Route::get('recipients',                                   'recipients');
         Route::get('lists',                                        'lists');
         Route::post('lists',                                       'storeList');

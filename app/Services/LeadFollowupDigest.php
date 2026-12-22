@@ -49,7 +49,7 @@ class LeadFollowupDigest
     public static function plan(int $overdueDays): array
     {
         $due   = self::dueRequests();
-        $names = Employee::active()->whereIn('id', $due->pluck('owner_id')->unique())->pluck('full_name', 'id');
+        $names = Employee::active()->whereIn('id', $due->pluck('owner_id')->unique())->get()->pluck('short_name', 'id');
 
         $employees = $due->groupBy('owner_id')
             ->filter(fn($rows, $id) => isset($names[$id])) // الموظف مستقيل/موقوف → ما بيوصله
@@ -62,7 +62,7 @@ class LeadFollowupDigest
             ->sortByDesc(fn($e) => $e['due_today'] + $e['overdue'])->values();
 
         $late = $due->filter(fn($r) => $r->overdue_days > $overdueDays);
-        $allNames = Employee::withTrashed()->whereIn('id', $late->pluck('owner_id')->unique())->pluck('full_name', 'id');
+        $allNames = Employee::withTrashed()->whereIn('id', $late->pluck('owner_id')->unique())->get()->pluck('short_name', 'id');
         $lateBy = $late->groupBy('owner_id')
             ->map(fn($rows, $id) => ['name' => $allNames[$id] ?? '—', 'count' => $rows->count()])
             ->sortByDesc('count')->values();
@@ -71,7 +71,7 @@ class LeadFollowupDigest
             'date'      => self::today()->toDateString(),
             'employees' => $employees->all(),
             'alert'     => ['overdue_days' => $overdueDays, 'count' => $late->count(), 'by_employee' => $lateBy->all()],
-            'managers'  => self::managers()->map(fn($e) => ['id' => $e->id, 'name' => $e->full_name])->all(),
+            'managers'  => self::managers()->map(fn($e) => ['id' => $e->id, 'name' => $e->short_name])->all(),
         ];
     }
 

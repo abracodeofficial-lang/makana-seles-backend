@@ -58,7 +58,7 @@ class PublishingController extends BaseController
             'license_number'  => $p->license_number,
             'workflow_status' => $p->workflow_status,
             'ready_at'        => $p->ready_at,
-            'entered_by'      => $p->createdBy?->full_name,
+            'entered_by'      => $p->createdBy?->short_name,
             'thumbnail'       => $p->images->first()?->url,
             'statuses'        => $p->publications->pluck('status', 'platform'),
         ]);
@@ -98,13 +98,13 @@ class PublishingController extends BaseController
             ->map(fn($l) => [
                 'id' => $l->id, 'platform' => $l->publication?->platform, 'action' => $l->action, 'status' => $l->status,
                 'request' => $l->request_summary, 'response' => $l->response_summary,
-                'user' => $l->user?->full_name, 'created_at' => $l->created_at,
+                'user' => $l->user?->short_name, 'created_at' => $l->created_at,
             ]);
 
         return $this->success([
             'property'  => $property->only(['id', 'name', 'property_code', 'listed_price', 'total_area', 'total_area_text', 'listing_purpose', 'license_number', 'ad_license_expiry', 'fal_license_number', 'workflow_status', 'return_note', 'latitude', 'longitude', 'description'])
                 + ['type' => $property->propertyType?->name, 'city' => $property->city?->name, 'neighborhood' => $property->neighborhood?->name,
-                   'entered_by' => $property->createdBy?->full_name, 'images' => $property->images],
+                   'entered_by' => $property->createdBy?->short_name, 'images' => $property->images],
             'platforms' => $platforms,
             'logs'      => $logs,
         ]);

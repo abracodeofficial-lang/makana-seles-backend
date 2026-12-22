@@ -14,6 +14,7 @@ class PermissionPages
             'broadcast'      => 'رسائل واتساب',
             'owners'         => 'الملاك',
             'leads'          => 'المهتمون',
+            'my_board'       => 'لوحتي',
             'employees'      => 'الموظفون',
             'attendance'     => 'الحضور والانصراف',
             'leave_requests' => 'الإجازات',

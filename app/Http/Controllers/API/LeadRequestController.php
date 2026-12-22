@@ -330,6 +330,9 @@ class LeadRequestController extends BaseController
                 : "تم تسليم الطلب للأخصائي {$this->name($data['broker_employee_id'])}");
         });
 
+        // الأدمن بيقدر يسلّم بدون إشعار (بيانات تجريبية)
+        if ($request->boolean('silent') && $request->user()->isAdmin()) return $this->done($r, 'تم تسليم الطلب للأخصائي بدون إشعار');
+
         $lead = $r->lead;
         $code = $r->property?->property_code ? " على العقار {$r->property->property_code}" : '';
         $this->notify(fn() => NotificationLog::send(

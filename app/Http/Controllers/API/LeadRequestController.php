@@ -45,23 +45,25 @@ class LeadRequestController extends BaseController
         if (!in_array($role, ['operation', 'specialist'], true)) {
             $role = $manager || $user->is_specialist || LeadRequest::where('broker_employee_id', $user->id)->exists() ? 'specialist' : 'operation';
         }
-        return [
-            $role,
-            $role === 'operation' ? 'operation_employee_id' : 'broker_employee_id',
-            $manager,
-            $manager ? $request->query('employee_id') : $user->id,
-        ];
+        $col = $role === 'operation' ? 'operation_employee_id' : 'broker_employee_id';
+        $who = $manager ? $request->query('employee_id') : $user->id;
+        // موظف الأوبريشن بتبويب الأخصائي: عملاؤه اللي سلّمهم للأخصائيين بس، للمتابعة بدون تعديل
+        $watch = !$manager && $role === 'specialist' && !$user->is_specialist && !LeadRequest::where('broker_employee_id', $user->id)->exists();
+        $own = fn($q) => $watch
+            ? $q->where('operation_employee_id', $who)->whereNotNull('broker_employee_id')
+            : ($who ? $q->where($col, $who) : $q->whereNotNull($col));
+        return [$role, $col, $manager, $who, $own, $watch];
     }
 
     // GET /api/lead-requests/clients?role=&employee_id=
     // كل طلبات الموظف (المفتوحة والمغلقة) — جدول "عملائي" وأرقام الداش بورد بينحسبوا منها
     public function clients(Request $request): JsonResponse
     {
-        [$role, $col, , $who] = $this->scope($request);
+        [$role, , , , $own] = $this->scope($request);
         $today = now(config('app.business_timezone'))->toDateString();
 
         $rows = LeadRequest::whereHas('lead')
-            ->when($who, fn($q) => $q->where($col, $who), fn($q) => $q->whereNotNull($col))
+            ->where($own)
             ->with([
                 'lead:id,lead_code,name,phone,applicant_type,update_status,classification,property_type_id,direction,price_category,created_at', 'lead.propertyType:id,name',
                 'property:id,property_code,trial_property_code,name',
@@ -92,20 +94,20 @@ class LeadRequestController extends BaseController
     }
 
     // زيارات الموظف: زيارات عملائه بهالدور + الزيارات المسندة إله. المدير بدون اختيار موظف: الكل
-    private function visitsQuery(string $col, bool $manager, $who)
+    private function visitsQuery(string $col, bool $manager, $who, \Closure $own, bool $watch)
     {
         return Visit::whereHas('lead')->when(!$manager || $who || $col === 'broker_employee_id', fn($q) => $q->where(fn($w) => $w
-            ->whereHas('lead.requests', fn($r) => $who ? $r->where($col, $who) : $r->whereNotNull($col))
-            ->when($who, fn($x) => $x->orWhere('assigned_employee_id', $who), fn($x) => $x->orWhereNotNull('assigned_employee_id'))));
+            ->whereHas('lead.requests', fn($r) => $r->where($own))
+            ->when($watch, fn($x) => $x, fn($y) => $y->when($who, fn($x) => $x->orWhere('assigned_employee_id', $who), fn($x) => $x->orWhereNotNull('assigned_employee_id')))));
     }
 
     // GET /api/lead-requests/visits?role=&employee_id= — "الزيارات المجدولة" بشاشة لوحتي
     public function visits(Request $request): JsonResponse
     {
-        [$role, $col, $manager, $who] = $this->scope($request);
+        [$role, $col, $manager, $who, $own, $watch] = $this->scope($request);
         $today = now(config('app.business_timezone'))->toDateString();
 
-        $rows = $this->visitsQuery($col, $manager, $who)
+        $rows = $this->visitsQuery($col, $manager, $who, $own, $watch)
             ->with(['lead:id,lead_code,name,phone', 'property:id,name,property_code', 'assignedEmployee:id,full_name'])
             ->orderBy('visit_date')->orderBy('visit_time')->get()
             ->map(function (Visit $v) use ($today) {
@@ -152,13 +154,13 @@ class LeadRequestController extends BaseController
     // شاشة "لوحتي": الموظف بيشوف طلباته بس، والأدمن/اللي عنده اعتماد المهتمين بيختار أي موظف أو الكل
     public function board(Request $request): JsonResponse
     {
-        [$role, $col, $manager, $who] = $this->scope($request);
+        [$role, $col, $manager, $who, $own, $watch] = $this->scope($request);
         $today   = now(config('app.business_timezone'))->toDateString();
 
         $q = LeadRequest::query()
             ->whereHas('lead')
             ->where('request_status', '!=', 'مغلق')
-            ->when($who, fn($q) => $q->where($col, $who), fn($q) => $q->whereNotNull($col));
+            ->where($own);
         // الأوبريشن: الطلبات اللي لسا عنده + اللي سلّمها آخر 30 يوم (للمتابعة)
         if ($role === 'operation') {
             $q->where(fn($w) => $w->whereNull('broker_employee_id')->orWhere('handed_over_at', '>=', now()->subDays(30)));
@@ -205,7 +207,7 @@ class LeadRequestController extends BaseController
             'overdue' => $mine->where('follow_up_state', 'متأخر')->count(),
             'month'   => $role === 'specialist'
                 // حجوزات هالشهر (حتى لو الطلب انسكّر بعدها)
-                ? LeadRequest::whereHas('lead')->whereIn('specialist_stage', Lead::DEAL_STAGES)->when($who, fn($q) => $q->where($col, $who), fn($q) => $q->whereNotNull($col))
+                ? LeadRequest::whereHas('lead')->whereIn('specialist_stage', Lead::DEAL_STAGES)->where($own)
                     ->where('updated_at', '>=', now()->startOfMonth())->count()
                 : LeadRequest::whereHas('lead')->when($who, fn($q) => $q->where($col, $who))->whereNotNull('broker_employee_id')
                     ->where('handed_over_at', '>=', now()->startOfMonth())->count(),
@@ -225,6 +227,7 @@ class LeadRequestController extends BaseController
             'status'    => true,
             'role'      => $role,
             'manager'   => $manager,
+            'readonly'  => $watch,
             'employee_id' => $who ? (int) $who : null,
             'employees' => $employees,
             'stats'     => $stats,

@@ -82,13 +82,13 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // الملاك
     Route::prefix('owners')->group(function () {
-        Route::get('/',                [OwnerController::class, 'index']);
-        Route::post('/',               [OwnerController::class, 'store']);
-        Route::get('export',           [OwnerController::class, 'export']);
-        Route::get('{id}',             [OwnerController::class, 'show']);
-        Route::put('{id}',             [OwnerController::class, 'update']);
-        Route::delete('{id}',          [OwnerController::class, 'destroy']);
-        Route::get('{id}/properties',  [OwnerController::class, 'properties']);
+        Route::get('/',                [OwnerController::class, 'index'])->middleware('can:owners.view');
+        Route::post('/',               [OwnerController::class, 'store'])->middleware('can:owners.add');
+        Route::get('export',           [OwnerController::class, 'export'])->middleware('can:owners.view');
+        Route::get('{id}',             [OwnerController::class, 'show'])->middleware('can:owners.view');
+        Route::put('{id}',             [OwnerController::class, 'update'])->middleware('can:owners.edit');
+        Route::delete('{id}',          [OwnerController::class, 'destroy'])->middleware('can:owners.delete');
+        Route::get('{id}/properties',  [OwnerController::class, 'properties'])->middleware('can:owners.view');
     });
 
     // موديول النشر (الفحص بالـ Gates بالكنترولر)
@@ -109,17 +109,17 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // العقارات
     Route::prefix('properties')->group(function () {
-        Route::get('/',                             [PropertyController::class, 'index']);
+        Route::get('/',                             [PropertyController::class, 'index'])->middleware('can:property.view');
         Route::post('{id}/ready',                   [PropertyController::class, 'markReady']);
         Route::post('{id}/images',                  [PropertyController::class, 'uploadImages']);
         Route::delete('{id}/images/{imageId}',      [PropertyController::class, 'deleteImage']);
         Route::post('/',                            [PropertyController::class, 'store']);
-        Route::get('export',                        [PropertyController::class, 'export']);
-        Route::get('{id}',                          [PropertyController::class, 'show']);
+        Route::get('export',                        [PropertyController::class, 'export'])->middleware('can:property.view');
+        Route::get('{id}',                          [PropertyController::class, 'show'])->middleware('can:property.view');
         Route::put('{id}',                          [PropertyController::class, 'update']);
         Route::delete('{id}',                       [PropertyController::class, 'destroy']);
         Route::post('{id}/documents',               [PropertyController::class, 'uploadDocument']);
-        Route::get('{id}/documents/{docId}/file',   [PropertyController::class, 'documentFile']);
+        Route::get('{id}/documents/{docId}/file',   [PropertyController::class, 'documentFile'])->middleware('can:property.view');
         Route::delete('{id}/documents/{docId}',     [PropertyController::class, 'deleteDocument']);
     });
 

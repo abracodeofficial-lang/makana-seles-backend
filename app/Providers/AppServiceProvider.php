@@ -36,6 +36,13 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('publishing.act',   fn($u) => $u->isAdmin() || $u->hasPermission('publishing', 'edit'));
         Gate::define('publishing.admin', fn($u) => $u->isAdmin());
         Gate::define('property.write',   fn($u) => $u->canWriteProperties());
+        Gate::define('property.view',    fn($u) => $u->hasPermission('properties', 'view') || $u->hasPermission('publishing', 'view') || $u->hasPermission('reports', 'view') || $u->isAdmin());
+
+        // الملاك
+        Gate::define('owners.view',   fn($u) => $u->canSeeOwners());
+        Gate::define('owners.add',    fn($u) => $u->hasPermission('owners', 'add') || $u->canWriteProperties());
+        Gate::define('owners.edit',   fn($u) => $u->hasPermission('owners', 'edit') || $u->isAdmin());
+        Gate::define('owners.delete', fn($u) => $u->hasPermission('owners', 'delete') || $u->hasPermission('owners', 'edit') || $u->isAdmin());
 
         // سجل العمليات: كل إضافة/تعديل/حذف/استرجاع (شوف App\Support\AuditTrail)
         foreach (['created', 'updated', 'deleted', 'restored'] as $action) {

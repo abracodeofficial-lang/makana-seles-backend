@@ -44,26 +44,41 @@ class PropertyController extends BaseController
         return $data;
     }
 
+    // اللي ما عنده صلاحية الملاك ما بيوصله اسم المالك ولا جواله مع العقار
+    private function hideOwners($properties)
+    {
+        if (!$this->seesOwners()) {
+            foreach ($properties as $p) $p->makeHidden(['owner', 'owner_id']);
+        }
+        return $properties;
+    }
+
+    private function seesOwners(): bool
+    {
+        return \Illuminate\Support\Facades\Gate::allows('owners.view');
+    }
+
     private function applyFilters($query, Request $request)
     {
-        if ($request->search)       $query->where(function($q) use ($request) {
+        $owners = $this->seesOwners();
+        if ($request->search)       $query->where(function($q) use ($request, $owners) {
             $q->where('name', 'like', "%{$request->search}%")
               ->orWhere('property_code', 'like', "%{$request->search}%")
               ->orWhere('trial_property_code', 'like', "%{$request->search}%")
               ->orWhere('license_number', 'like', "%{$request->search}%")
               ->orWhere('plan_number', 'like', "%{$request->search}%")
               ->orWhere('plot_number', 'like', "%{$request->search}%")
-              ->orWhereHas('owner', fn($o) => $o->where('name', 'like', "%{$request->search}%"));
+              ->when($owners, fn($w) => $w->orWhereHas('owner', fn($o) => $o->where('name', 'like', "%{$request->search}%")));
         });
         if ($request->property_id)       $query->where('id', $request->property_id);
         if ($request->status)            $query->where('status', $request->status);
         if ($request->property_type_id)  $query->where('property_type_id', $request->property_type_id);
         if ($request->city_id)           $query->where('city_id', $request->city_id);
         if ($request->neighborhood_id)   $query->where('neighborhood_id', $request->neighborhood_id);
-        if ($request->owner_id)          $query->where('owner_id', $request->owner_id);
+        if ($owners && $request->owner_id)          $query->where('owner_id', $request->owner_id);
         if ($request->is_verified !== null) $query->where('is_verified', $request->boolean('is_verified'));
         if ($request->marketing_type_id) $query->where('marketing_type_id', $request->marketing_type_id);
-        if ($request->owner_name)        $query->whereHas('owner', fn($o) => $o->where('name', 'like', "%{$request->owner_name}%"));
+        if ($owners && $request->owner_name)        $query->whereHas('owner', fn($o) => $o->where('name', 'like', "%{$request->owner_name}%"));
         if ($request->date_from)         $query->whereDate('created_at', '>=', $request->date_from);
         if ($request->date_to)           $query->whereDate('created_at', '<=', $request->date_to);
         if ($request->direction)         $query->where('direction', $request->direction);
@@ -129,7 +144,7 @@ class PropertyController extends BaseController
             'stats'        => $stats,
             'by_type'      => $byType,
             'by_direction' => $byDirection,
-            'data'         => $query->latest()->paginate(12)->toArray(),
+            'data'         => tap($query->latest()->paginate(12), fn($p) => $this->hideOwners($p->getCollection()))->toArray(),
         ]);
     }
 
@@ -143,7 +158,7 @@ class PropertyController extends BaseController
             'neighborhood:id,name',
         ]), $request)->latest()->get();
 
-        return $this->success($records);
+        return $this->success($this->hideOwners($records));
     }
 
     // GET /api/properties/{id}
@@ -155,6 +170,7 @@ class PropertyController extends BaseController
             'assignedEmployee:id,full_name,phone',
             'createdBy:id,full_name',
         ])->findOrFail($id);
+        $this->hideOwners([$property]);
 
         return $this->success($property);
     }

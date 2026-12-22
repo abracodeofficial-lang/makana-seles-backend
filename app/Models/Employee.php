@@ -201,11 +201,16 @@ class Employee extends Authenticatable
         return true;
     }
 
-    // الناشر (عنده صفحة النشر بدون تعديل العقارات) ما بيعدّل بيانات العقار
+    // تعديل بيانات العقار (إضافة/تعديل/حذف/صور/ملفات) للي عنده صلاحية تعديل العقارات بس
     public function canWriteProperties(): bool
     {
-        if ($this->isAdmin() || $this->hasPermission('properties', 'edit')) return true;
-        return !$this->hasPermission('publishing', 'view');
+        return $this->hasPermission('properties', 'edit') || $this->isAdmin();
+    }
+
+    // بيانات الملاك (الاسم والجوال): صلاحية عرض الملاك، أو اللي بيدخّل العقارات لأنه بيختار المالك
+    public function canSeeOwners(): bool
+    {
+        return $this->hasPermission('owners', 'view') || $this->canWriteProperties();
     }
 
     // ============================================================

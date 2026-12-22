@@ -191,16 +191,20 @@ class LeadController extends BaseController
             'seriousness_level'     => 'nullable|in:1,2,3,4',
             'purchase_goal'         => 'nullable|in:استثمار,سكن,سكن واستثمار',
             'payment_method_id'     => 'nullable|exists:payment_methods,id',
-            'operation_employee_id' => 'nullable|exists:employees,id',
+            'operation_employee_id' => 'required|exists:employees,id',
             'broker_employee_id'    => 'nullable|exists:employees,id',
             'follow_up_date'        => 'nullable|required_with:update_notes|date',
             'update_notes'          => 'nullable|string',
             'request_status'        => 'nullable|in:مفتوح,مغلق',
-            'update_status'         => 'nullable|in:' . implode(',', Lead::UPDATE_STATUSES),
+            'update_status'         => 'required|in:' . implode(',', Lead::UPDATE_STATUSES),
             'update_date'           => 'nullable|date',
             'property_ids'          => 'nullable|array',
             'property_ids.*'        => 'integer|exists:properties,id',
-        ], self::TRIAL_DATE_MESSAGES + ['follow_up_date.required_with' => 'حدد موعد المتابعة الجاية']);
+        ], self::TRIAL_DATE_MESSAGES + [
+            'follow_up_date.required_with'   => 'حدد موعد المتابعة الجاية',
+            'operation_employee_id.required' => 'اختار موظف الأوبريشن',
+            'update_status.required'         => 'اختار درجة الاهتمام',
+        ]);
         $data['created_by'] = $request->user()->id;
         unset($data['property_ids']);
         $lead = DB::transaction(function () use ($data, $request) {

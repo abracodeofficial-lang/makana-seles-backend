@@ -377,7 +377,7 @@ class LeadController extends BaseController
         $lead->update([
             'broker_employee_id'        => $data['broker_employee_id'],
             'assigned_to_specialist_at' => now(),
-            'specialist_stage'          => $lead->specialist_stage ?: 'تواصل',
+            'specialist_stage'          => $lead->specialist_stage ?: Lead::SPECIALIST_STAGES[0],
         ]);
 
         NotificationLog::send(

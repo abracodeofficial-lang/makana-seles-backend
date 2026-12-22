@@ -63,7 +63,7 @@ class LeadRequestController extends BaseController
         $rows = LeadRequest::whereHas('lead')
             ->when($who, fn($q) => $q->where($col, $who), fn($q) => $q->whereNotNull($col))
             ->with([
-                'lead:id,lead_code,name,phone,applicant_type,update_status',
+                'lead:id,lead_code,name,phone,applicant_type,update_status,classification,property_type_id,direction,price_category,created_at', 'lead.propertyType:id,name',
                 'property:id,property_code,trial_property_code,name',
                 'operationEmployee:id,full_name', 'brokerEmployee:id,full_name',
             ])
@@ -77,9 +77,9 @@ class LeadRequestController extends BaseController
                     'request_status'     => $r->request_status === 'مغلق' ? 'مغلق' : 'مفتوح',
                     'operation_status'   => $r->operation_status,
                     'handed_over'        => (bool) $r->broker_employee_id,
-                    'specialist_stage'   => $r->specialist_stage ?: ($r->broker_employee_id ? 'تواصل' : null),
-                    // صفقة: وصل الحجز أو المهتم انكتب عليه "تم البيع"
-                    'sold'               => $r->specialist_stage === 'حجز' || $r->lead->update_status === 'تم البيع',
+                    'specialist_stage'   => $r->specialist_stage ?: ($r->broker_employee_id ? Lead::SPECIALIST_STAGES[0] : null),
+                    // بيع: وصل مرحلة البيع أو المهتم انكتب عليه "تم البيع"
+                    'sold'               => $r->specialist_stage === 'بيع' || $r->lead->update_status === 'تم البيع',
                     'operation_employee' => $r->operationEmployee,
                     'broker_employee'    => $r->brokerEmployee,
                     'follow_up_date'     => $f,
@@ -127,7 +127,7 @@ class LeadRequestController extends BaseController
                 'lead'             => $r->lead,
                 'property'         => $r->property,
                 'operation_status' => $r->operation_status,
-                'specialist_stage' => $r->specialist_stage ?: ($r->broker_employee_id ? 'تواصل' : null),
+                'specialist_stage' => $r->specialist_stage ?: ($r->broker_employee_id ? Lead::SPECIALIST_STAGES[0] : null),
                 'handed_over'      => (bool) $r->broker_employee_id,
                 'handed_over_at'   => $r->handed_over_at,
                 'agreed_amount'    => $r->agreed_amount,
@@ -148,7 +148,7 @@ class LeadRequestController extends BaseController
             'overdue' => $mine->where('follow_up_state', 'متأخر')->count(),
             'month'   => $role === 'specialist'
                 // حجوزات هالشهر (حتى لو الطلب انسكّر بعدها)
-                ? LeadRequest::whereHas('lead')->where('specialist_stage', 'حجز')->when($who, fn($q) => $q->where($col, $who), fn($q) => $q->whereNotNull($col))
+                ? LeadRequest::whereHas('lead')->whereIn('specialist_stage', Lead::DEAL_STAGES)->when($who, fn($q) => $q->where($col, $who), fn($q) => $q->whereNotNull($col))
                     ->where('updated_at', '>=', now()->startOfMonth())->count()
                 : LeadRequest::whereHas('lead')->when($who, fn($q) => $q->where($col, $who))->whereNotNull('broker_employee_id')
                     ->where('handed_over_at', '>=', now()->startOfMonth())->count(),
@@ -263,7 +263,7 @@ class LeadRequestController extends BaseController
                 'broker_employee_id' => $data['broker_employee_id'],
                 'handed_over_at'     => now(),
                 'handed_over_by'     => $request->user()->id,
-                'specialist_stage'   => $r->specialist_stage ?: 'تواصل',
+                'specialist_stage'   => $r->specialist_stage ?: Lead::SPECIALIST_STAGES[0],
             ]);
             Svc::log($r, $old
                 ? "تم نقل الطلب من الأخصائي {$this->name($old)} إلى {$this->name($data['broker_employee_id'])}"

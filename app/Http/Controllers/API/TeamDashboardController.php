@@ -52,7 +52,7 @@ class TeamDashboardController extends BaseController
         $spStages   = $open()->whereNotNull('broker_employee_id')
             ->selectRaw('broker_employee_id as eid, specialist_stage as s, count(*) as c')
             ->groupBy('broker_employee_id', 'specialist_stage')->get()->groupBy('eid');
-        $spBooked   = $open()->whereNotNull('broker_employee_id')->where('specialist_stage', 'حجز')
+        $spBooked   = $open()->whereNotNull('broker_employee_id')->whereIn('specialist_stage', Lead::DEAL_STAGES)
             ->selectRaw('broker_employee_id as eid, count(*) as c, coalesce(sum(agreed_amount),0) as amount')
             ->groupBy('broker_employee_id')->get()->keyBy('eid');
         $spVisits   = Visit::whereBetween('visit_date', [$from, $to])->whereNotNull('assigned_employee_id')
@@ -128,7 +128,7 @@ class TeamDashboardController extends BaseController
             'new'       => $req()->whereBetween('created_at', $range)->count(),
             'handed'    => $req()->whereBetween('handed_over_at', $range)->count(),
             'closed'    => $req()->where('request_status', 'مغلق')->whereBetween('closed_at', $range)->count(),
-            'booked'    => $open()->where('specialist_stage', 'حجز')->count(),
+            'booked'    => $open()->whereIn('specialist_stage', Lead::DEAL_STAGES)->count(),
             'updates'   => LeadRequestUpdate::where('type', 'note')->whereBetween('created_at', $range)->count(),
         ];
 
@@ -173,8 +173,8 @@ class TeamDashboardController extends BaseController
             'no_followup' => $spQ()->whereNull('follow_up_date')->count(),
             'received'    => $req()->where('broker_employee_id', $id)->whereBetween('handed_over_at', $range)->count(),
             'closed'      => $req()->where('broker_employee_id', $id)->where('request_status', 'مغلق')->whereBetween('closed_at', $range)->count(),
-            'booked'      => $spQ()->where('specialist_stage', 'حجز')->count(),
-            'booked_amount' => (float) $spQ()->where('specialist_stage', 'حجز')->sum('agreed_amount'),
+            'booked'      => $spQ()->whereIn('specialist_stage', Lead::DEAL_STAGES)->count(),
+            'booked_amount' => (float) $spQ()->whereIn('specialist_stage', Lead::DEAL_STAGES)->sum('agreed_amount'),
             'stages'      => collect(Lead::SPECIALIST_STAGES)->mapWithKeys(fn($s) => [$s => $spQ()->where('specialist_stage', $s)->count()]),
         ];
         $isOp = OperationPropertyTypeAssignment::where('employee_id', $id)->exists() || $req()->where('operation_employee_id', $id)->exists();

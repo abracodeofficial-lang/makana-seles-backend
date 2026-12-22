@@ -12,6 +12,8 @@ class LeadController extends BaseController
 {
     private const PRICE_CATEGORIES = ['أقل من 4M', 'بين 4-10M', 'أعلى من 10M'];
     private const DIRECTIONS       = ['شمالية', 'جنوبية', 'شرقية', 'غربية', 'شمالية شرقية', 'شمالية غربية', 'جنوبية شرقية', 'جنوبية غربية', 'وسطى'];
+    // الاتجاهات اللي بتظهر بفلتر وتوزيع المهتمين (الباقي مسموح بالبيانات بس لأن في عقارات مسجّلة عليه)
+    private const SHOWN_DIRECTIONS = ['شمالية', 'جنوبية', 'شرقية', 'غربية', 'شمالية شرقية', 'وسطى'];
     private const REQUEST_STATUSES = ['مفتوح', 'مغلق'];
     private const APPLICANT_TYPES  = ['مهتم', 'مشتري', 'مستأجر', 'وسيط', 'وكيل', 'مطور'];
     private const FOLLOW_UP_STATUSES = ['اليوم', 'قادم', 'متأخر'];
@@ -93,7 +95,7 @@ class LeadController extends BaseController
             ->map(fn($v) => ['label' => $v, 'count' => (int) ($counts[$v] ?? 0)])->values();
 
         $byBudget    = $fixed(self::PRICE_CATEGORIES, $countBy('price_category', 'price_category'));
-        $byDirection = $fixed(self::DIRECTIONS, $countBy('direction', 'direction'));
+        $byDirection = $fixed(self::SHOWN_DIRECTIONS, $countBy('direction', 'direction'));
         $byStatus    = $fixed(self::REQUEST_STATUSES, $countBy('request_status', 'request_status'));
         $byApplicant = $fixed(self::APPLICANT_TYPES, $countBy('applicant_type', 'applicant_type'));
         $byFollowUp  = collect(self::FOLLOW_UP_STATUSES)->map(fn($v) => ['label' => $v,

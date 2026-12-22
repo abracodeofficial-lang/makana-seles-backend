@@ -80,7 +80,7 @@ class LeadFollowupDigest
         $parts = [];
         if ($e['due_today']) $parts[] = "مستحقة اليوم: {$e['due_today']}";
         if ($e['overdue'])   $parts[] = "متأخرة: {$e['overdue']}";
-        return implode(' — ', $parts) . ' — افتح "طلباتي" وحدّثها';
+        return implode(' — ', $parts) . ' — افتح "لوحتي" وحدّثها';
     }
 
     public static function alertText(array $alert): string

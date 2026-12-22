@@ -35,15 +35,67 @@ class LeadRequestController extends BaseController
         return $this->success($r->fresh()->load(self::WITH), $msg);
     }
 
-    // GET /api/lead-requests/board?role=specialist|operation&employee_id=
-    // شاشة "طلباتي": الموظف بيشوف طلباته بس، والأدمن/اللي عنده اعتماد المهتمين بيختار أي موظف أو الكل
-    public function board(Request $request): JsonResponse
+    // الدور + مين الموظف: الموظف العادي دايماً على حاله، والمدير بيختار (فاضي = الكل).
+    // بدون role: الأخصائي بتفتحله شاشة الأخصائي والباقي شاشة الأوبريشن
+    private function scope(Request $request): array
     {
-        $role    = $request->query('role') === 'operation' ? 'operation' : 'specialist';
-        $col     = $role === 'operation' ? 'operation_employee_id' : 'broker_employee_id';
         $user    = $request->user();
         $manager = $user->isAdmin() || $user->hasPermission('leads', 'approve');
-        $who     = $manager ? $request->query('employee_id') : $user->id; // للمدير: فاضي = الكل
+        $role    = $request->query('role');
+        if (!in_array($role, ['operation', 'specialist'], true)) {
+            $role = $manager || $user->is_specialist || LeadRequest::where('broker_employee_id', $user->id)->exists() ? 'specialist' : 'operation';
+        }
+        return [
+            $role,
+            $role === 'operation' ? 'operation_employee_id' : 'broker_employee_id',
+            $manager,
+            $manager ? $request->query('employee_id') : $user->id,
+        ];
+    }
+
+    // GET /api/lead-requests/clients?role=&employee_id=
+    // كل طلبات الموظف (المفتوحة والمغلقة) — جدول "عملائي" وأرقام الداش بورد بينحسبوا منها
+    public function clients(Request $request): JsonResponse
+    {
+        [$role, $col, , $who] = $this->scope($request);
+        $today = now(config('app.business_timezone'))->toDateString();
+
+        $rows = LeadRequest::whereHas('lead')
+            ->when($who, fn($q) => $q->where($col, $who), fn($q) => $q->whereNotNull($col))
+            ->with([
+                'lead:id,lead_code,name,phone,applicant_type,update_status',
+                'property:id,property_code,trial_property_code,name',
+                'operationEmployee:id,full_name', 'brokerEmployee:id,full_name',
+            ])
+            ->orderByDesc('created_at')->orderByDesc('id')->get()
+            ->map(function (LeadRequest $r) use ($today) {
+                $f = $r->follow_up_date?->toDateString();
+                return [
+                    'id'                 => $r->id,
+                    'lead'               => $r->lead,
+                    'property'           => $r->property,
+                    'request_status'     => $r->request_status === 'مغلق' ? 'مغلق' : 'مفتوح',
+                    'operation_status'   => $r->operation_status,
+                    'handed_over'        => (bool) $r->broker_employee_id,
+                    'specialist_stage'   => $r->specialist_stage ?: ($r->broker_employee_id ? 'تواصل' : null),
+                    // صفقة: وصل الحجز أو المهتم انكتب عليه "تم البيع"
+                    'sold'               => $r->specialist_stage === 'حجز' || $r->lead->update_status === 'تم البيع',
+                    'operation_employee' => $r->operationEmployee,
+                    'broker_employee'    => $r->brokerEmployee,
+                    'follow_up_date'     => $f,
+                    'follow_up_state'    => !$f ? null : ($f === $today ? 'اليوم' : ($f < $today ? 'متأخر' : 'قادم')),
+                    'created_at'         => $r->created_at,
+                ];
+            });
+
+        return response()->json(['status' => true, 'role' => $role, 'data' => $rows]);
+    }
+
+    // GET /api/lead-requests/board?role=specialist|operation&employee_id=
+    // شاشة "لوحتي": الموظف بيشوف طلباته بس، والأدمن/اللي عنده اعتماد المهتمين بيختار أي موظف أو الكل
+    public function board(Request $request): JsonResponse
+    {
+        [$role, $col, $manager, $who] = $this->scope($request);
         $today   = now(config('app.business_timezone'))->toDateString();
 
         $q = LeadRequest::query()

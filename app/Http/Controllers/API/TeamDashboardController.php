@@ -164,6 +164,9 @@ class TeamDashboardController extends BaseController
             'no_followup' => $opQ()->whereNull('follow_up_date')->count(),
             'new'         => $req()->where('operation_employee_id', $id)->whereBetween('created_at', $range)->count(),
             'handed'      => $req()->where('operation_employee_id', $id)->whereBetween('handed_over_at', $range)->count(),
+            // كل المهتمين المفتوحين باسمه (حتى اللي سلّمهم) والملاك المسؤول عنهم
+            'active_leads'  => Lead::where('operation_employee_id', $id)->where('request_status', 'مفتوح')->count(),
+            'active_owners' => \App\Models\Owner::where('sales_employee_owners_id', $id)->count(),
             'closed'      => $req()->where('operation_employee_id', $id)->whereNull('broker_employee_id')->where('request_status', 'مغلق')->whereBetween('closed_at', $range)->count(),
         ];
         $specialist = [

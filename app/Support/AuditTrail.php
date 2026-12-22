@@ -50,7 +50,7 @@ class AuditTrail
         'lead_code' => 'كود المهتم', 'applicant_type' => 'صفة المتقدم', 'budget' => 'الميزانية', 'offered_price' => 'السعر المعروض', 'price_category' => 'فئة السعر',
         'classification' => 'التصنيف', 'seriousness_level' => 'نسبة الجدية', 'purchase_goal' => 'هدف الشراء', 'payment_method_id' => 'طريقة الدفع',
         'operation_employee_id' => 'موظف الأوبريشن', 'broker_employee_id' => 'الأخصائي', 'operation_status' => 'حالة الأوبريشن', 'specialist_stage' => 'مرحلة الأخصائي',
-        'agreed_amount' => 'المبلغ المتفق عليه', 'request_status' => 'حالة الطلب', 'update_status' => 'حالة التحديث', 'update_date' => 'تاريخ التحديث',
+        'agreed_amount' => 'المبلغ المتفق عليه', 'request_status' => 'حالة الطلب', 'update_status' => 'درجة الاهتمام', 'update_date' => 'تاريخ التحديث',
         'update_notes' => 'تحديث حالة الطلب', 'follow_up_date' => 'تاريخ المتابعة', 'visit_date' => 'تاريخ الزيارة', 'visit_time' => 'وقت الزيارة', 'visit_status' => 'حالة الزيارة',
         'lead_id' => 'المهتم', 'property_id' => 'العقار', 'assigned_employee_id' => 'الموظف المسؤول', 'properties' => 'العقارات المهتم فيها',
         'employee_id' => 'الموظف', 'employee_number' => 'الرقم الوظيفي', 'national_id' => 'رقم الهوية', 'is_specialist' => 'أخصائي', 'department_id' => 'القسم', 'job_title' => 'المسمى الوظيفي',

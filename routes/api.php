@@ -50,6 +50,7 @@ Route::get('push/public-key', [\App\Http\Controllers\API\PushController::class, 
 // ============================================================
 Route::prefix('lookup')->group(function () {
     Route::get('directions', fn() => response()->json(\App\Support\Directions::SHOWN));
+    Route::get('price-categories', fn() => response()->json(collect(\App\Support\PriceCategories::LABELS)->map(fn($label, $value) => compact('value', 'label'))->values()));
     Route::get('cities', function () {
         return response()->json(City::orderBy('name')->get(['id', 'name']));
     });

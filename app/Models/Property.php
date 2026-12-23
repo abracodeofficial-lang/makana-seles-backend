@@ -10,7 +10,6 @@ class Property extends Model
     use \App\Support\TracksDeletion;
 
     // فئة السعر — نفس قائمة الفورم
-    public const PRICE_CATEGORIES = ['أقل من مليون', 'من مليون إلى 2 مليون', 'من 2 إلى 3 مليون', 'من 3 إلى 4 مليون', 'من 4 إلى 5 مليون', 'من 5 إلى 10 مليون', 'أكثر من 10 مليون'];
 
     protected $fillable = [
         'property_code', 'trial_property_code', 'trial_publish_date','name', 'property_type_id', 'marketing_type_id',

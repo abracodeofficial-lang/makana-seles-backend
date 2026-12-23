@@ -10,7 +10,6 @@ use Illuminate\Http\Request;
 
 class LeadController extends BaseController
 {
-    private const PRICE_CATEGORIES = ['أقل من 4M', 'بين 4-10M', 'أعلى من 10M'];
     private const REQUEST_STATUSES = ['مفتوح', 'مغلق'];
     private const APPLICANT_TYPES  = ['مهتم', 'مشتري', 'مستأجر', 'وسيط', 'وكيل', 'مطور'];
     private const FOLLOW_UP_STATUSES = ['اليوم', 'قادم', 'متأخر'];
@@ -91,7 +90,7 @@ class LeadController extends BaseController
         $fixed = fn(array $values, $counts) => collect($values)
             ->map(fn($v) => ['label' => $v, 'count' => (int) ($counts[$v] ?? 0)])->values();
 
-        $byBudget    = $fixed(self::PRICE_CATEGORIES, $countBy('price_category', 'price_category'));
+        $byBudget    = $fixed(\App\Support\PriceCategories::labels(), $countBy('price_category', 'price_category'));
         $byDirection = $fixed(\App\Support\Directions::SHOWN, $countBy('direction', 'direction'));
         $byStatus    = $fixed(self::REQUEST_STATUSES, $countBy('request_status', 'request_status'));
         $byApplicant = $fixed(self::APPLICANT_TYPES, $countBy('applicant_type', 'applicant_type'));
@@ -183,7 +182,7 @@ class LeadController extends BaseController
             'neighborhood_id'       => 'nullable|exists:neighborhoods,id',
             'offered_price'         => 'nullable|numeric',
             'budget'                => 'nullable|numeric',
-            'price_category'        => 'nullable|in:أقل من 4M,بين 4-10M,أعلى من 10M',
+            'price_category'        => ['nullable', \Illuminate\Validation\Rule::in(\App\Support\PriceCategories::labels())],
             'classification'        => 'nullable|in:جاد,استفسار,بحث',
             'seriousness_level'     => 'nullable|in:1,2,3,4',
             'purchase_goal'         => 'nullable|in:استثمار,سكن,سكن واستثمار',
@@ -281,7 +280,7 @@ class LeadController extends BaseController
         if ($p->listed_price !== null && (float) $p->listed_price > 0) {
             $price = (float) $p->listed_price;
             $fill['budget'] = $price;
-            $fill['price_category'] = $price < 4_000_000 ? 'أقل من 4M' : ($price <= 10_000_000 ? 'بين 4-10M' : 'أعلى من 10M');
+            $fill['price_category'] = \App\Support\PriceCategories::forPrice($price);
         }
         $lead->update(array_filter($fill, fn($v) => $v !== null));
     }

@@ -9,7 +9,6 @@ use Illuminate\Http\Request;
 class OwnerController extends BaseController
 {
     private const OWNER_TYPES = ['مالك', 'وكيل', 'وسيط', 'مكتب', 'مطور', 'مشروع'];
-    private const PRICE_RANGES = ['lt4' => 'أقل من 4M', '4to10' => 'بين 4M-10M', 'gt10' => 'أعلى من 10M'];
 
     // كود المالك بيتولّد من آخر 4 أرقام بالواتساب — فالواتساب إجباري
     private const WHATSAPP_MESSAGES = [
@@ -17,17 +16,6 @@ class OwnerController extends BaseController
         'whatsapp.regex'    => 'رقم الواتساب لازم يكون فيه 4 أرقام على الأقل',
         'whatsapp.max'      => 'رقم الواتساب طويل',
     ];
-
-    // فئة السعر: أقل من 4 مليون / بين 4 و10 / أعلى من 10
-    public static function applyPriceRange($q, ?string $range)
-    {
-        return match ($range) {
-            'lt4'   => $q->where('listed_price', '<', 4_000_000),
-            '4to10' => $q->whereBetween('listed_price', [4_000_000, 10_000_000]),
-            'gt10'  => $q->where('listed_price', '>', 10_000_000),
-            default => $q,
-        };
-    }
 
     public function applyFilters($query, Request $request)
     {
@@ -52,7 +40,7 @@ class OwnerController extends BaseController
         if ($request->direction)        $query->whereHas('properties', fn($p) => $p->where('direction', $request->direction));
         if ($request->price_min)        $query->whereHas('properties', fn($p) => $p->where('listed_price', '>=', $request->price_min));
         if ($request->price_max)        $query->whereHas('properties', fn($p) => $p->where('listed_price', '<=', $request->price_max));
-        if ($request->price_range)      $query->whereHas('properties', fn($p) => self::applyPriceRange($p, $request->price_range));
+        if ($request->price_range)      $query->whereHas('properties', fn($p) => \App\Support\PriceCategories::apply($p, $request->price_range));
 
         return $query;
     }
@@ -76,7 +64,7 @@ class OwnerController extends BaseController
             $q = Property::whereIn('owner_id', $ownersBase($key)->select('owners.id'));
             if ($r->property_type_id) $q->where('property_type_id', $r->property_type_id);
             if ($r->direction)        $q->where('direction', $r->direction);
-            if ($r->price_range)      self::applyPriceRange($q, $r->price_range);
+            if ($r->price_range)      \App\Support\PriceCategories::apply($q, $r->price_range);
             return $q;
         };
 
@@ -102,9 +90,9 @@ class OwnerController extends BaseController
         $byDirection = collect(\App\Support\Directions::SHOWN)
             ->map(fn($d) => ['label' => $d, 'count' => (int) ($dirCounts[$d] ?? 0)])->values();
 
-        $byPrice = collect(self::PRICE_RANGES)
+        $byPrice = collect(\App\Support\PriceCategories::LABELS)
             ->map(fn($label, $key) => ['value' => $key, 'label' => $label,
-                'count' => self::applyPriceRange($propsBase('price_range'), $key)->count()])->values();
+                'count' => \App\Support\PriceCategories::apply($propsBase('price_range'), $key)->count()])->values();
 
         return response()->json([
             'status'            => true,

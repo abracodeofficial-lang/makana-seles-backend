@@ -86,13 +86,7 @@ class PropertyController extends BaseController
         if ($request->price_min)         $query->where('listed_price', '>=', $request->price_min);
         if ($request->price_max)         $query->where('listed_price', '<=', $request->price_max);
         if ($request->code)              $query->where(fn($q) => $q->where('property_code', 'like', "%{$request->code}%")->orWhere('trial_property_code', 'like', "%{$request->code}%"));
-        // فئة السعر: أقل من 4 مليون / بين 4 و10 / أعلى من 10
-        match ($request->price_range) {
-            'lt4'   => $query->where('listed_price', '<', 4_000_000),
-            '4to10' => $query->whereBetween('listed_price', [4_000_000, 10_000_000]),
-            'gt10'  => $query->where('listed_price', '>', 10_000_000),
-            default => null,
-        };
+        \App\Support\PriceCategories::apply($query, $request->price_range);
 
         return $query;
     }
@@ -229,7 +223,7 @@ class PropertyController extends BaseController
             'brokerage_contract_expiry' => 'nullable|date',
             'ad_license_url'            => 'nullable|url|max:2000',
             'commission_included'       => 'nullable|boolean',
-            'price_category'     => ['nullable', \Illuminate\Validation\Rule::in(Property::PRICE_CATEGORIES)],
+            'price_category'     => ['nullable', \Illuminate\Validation\Rule::in(\App\Support\PriceCategories::labels())],
             'plan_number'        => 'nullable|string|max:50',
             'plot_number'        => 'nullable|string|max:50',
             'map_url'            => 'nullable|url',
@@ -324,7 +318,7 @@ class PropertyController extends BaseController
             'brokerage_contract_expiry' => 'nullable|date',
             'ad_license_url'            => 'nullable|url|max:2000',
             'commission_included'       => 'nullable|boolean',
-            'price_category'     => ['nullable', \Illuminate\Validation\Rule::in(Property::PRICE_CATEGORIES)],
+            'price_category'     => ['nullable', \Illuminate\Validation\Rule::in(\App\Support\PriceCategories::labels())],
             'status'             => 'sometimes|required|in:متاح,محجوز,مباع,قيد المراجعة',
         ]);
         $property->update($this->fillDefaults($this->resolveArea($request->except(['property_code', 'created_by']))));

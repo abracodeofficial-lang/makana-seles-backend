@@ -11,7 +11,7 @@ class PropertyImage extends Model
 {
     use \App\Support\TracksDeletion;
 
-    protected $fillable = ['property_id', 'uuid', 'file_path', 'file_name', 'sort_order'];
+    protected $fillable = ['property_id', 'uuid', 'file_path', 'file_name', 'sort_order', 'kind'];
     protected $appends  = ['url'];
 
     public function property(): BelongsTo { return $this->belongsTo(Property::class); }

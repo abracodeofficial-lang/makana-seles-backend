@@ -213,6 +213,14 @@ class PropertyController extends BaseController
             'fal_license_number' => 'nullable|string|max:50',
             'listing_purpose'    => 'nullable|in:بيع,إيجار',
             'location_category'  => 'nullable|string|max:100',
+            'sign_suitable'      => 'nullable|boolean',
+            'sign_status'        => 'nullable|in:توجد لوحة مكانة,توجد لوحة وسيط,لا توجد لوحة',
+            'published_site'     => 'nullable|boolean',
+            'published_aqar'     => 'nullable|boolean',
+            'published_bayut'    => 'nullable|boolean',
+            'designs_url'        => 'nullable|url|max:500',
+            'brochure_url'       => 'nullable|url|max:500',
+            'tiktok_url'         => 'nullable|url|max:500',
             'rating_location'    => 'nullable|numeric|min:0|max:5',
             'rating_specs'       => 'nullable|numeric|min:0|max:5',
             'rating_price'       => 'nullable|numeric|min:0|max:5',
@@ -299,6 +307,14 @@ class PropertyController extends BaseController
             'fal_license_number' => 'nullable|string|max:50',
             'listing_purpose'    => 'nullable|in:بيع,إيجار',
             'location_category'  => 'nullable|string|max:100',
+            'sign_suitable'      => 'nullable|boolean',
+            'sign_status'        => 'nullable|in:توجد لوحة مكانة,توجد لوحة وسيط,لا توجد لوحة',
+            'published_site'     => 'nullable|boolean',
+            'published_aqar'     => 'nullable|boolean',
+            'published_bayut'    => 'nullable|boolean',
+            'designs_url'        => 'nullable|url|max:500',
+            'brochure_url'       => 'nullable|url|max:500',
+            'tiktok_url'         => 'nullable|url|max:500',
             'rating_location'    => 'nullable|numeric|min:0|max:5',
             'rating_specs'       => 'nullable|numeric|min:0|max:5',
             'rating_price'       => 'nullable|numeric|min:0|max:5',
@@ -354,11 +370,14 @@ class PropertyController extends BaseController
         abort_unless(\Illuminate\Support\Facades\Gate::allows('property.write'), 403, 'ليس لديك صلاحية لتعديل العقارات');
         $property = Property::findOrFail($id);
         $request->validate([
-            'images'   => 'required|array|min:1|max:20',
+            'kind'     => 'nullable|in:cover,poster',
+            'images'   => 'required|array|min:1|max:' . ($request->kind ? 1 : 20),
             'images.*' => 'required|image|mimes:jpg,jpeg,png,webp|max:10240',
         ], ['images.*.image' => 'الملف لازم يكون صورة', 'images.*.max' => 'حجم الصورة أكبر من 10MB']);
 
         $next = (int) \App\Models\PropertyImage::where('property_id', $id)->max('sort_order');
+        // الكفر والبوستر صورة وحدة لكل واحد: القديمة بتروح لسلة المحذوفات بعد ما تنرفع الجديدة
+        $replaced = $request->kind ? \App\Models\PropertyImage::where('property_id', $id)->where('kind', $request->kind)->get() : collect();
         $saved = [];
         foreach ($request->file('images') as $file) {
             $saved[] = \App\Models\PropertyImage::create([
@@ -366,8 +385,10 @@ class PropertyController extends BaseController
                 'file_path'   => $file->store("properties/{$id}/images", 'public'),
                 'file_name'   => $file->getClientOriginalName(),
                 'sort_order'  => ++$next,
+                'kind'        => $request->kind,
             ]);
         }
+        $replaced->each->delete();
 
         return $this->success($saved, 'تم رفع الصور', 201);
     }

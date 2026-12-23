@@ -39,6 +39,7 @@ class ListingPayload
             'ad_license_number' => $p->license_number,
             'ad_license_expiry' => $p->ad_license_expiry?->toDateString(),
             'fal_license_number'=> $p->fal_license_number,
+            'tiktok_url'        => $p->tiktok_url,
             'images'            => $p->images()->orderBy('sort_order')->orderBy('id')->get()->pluck('url')->all(),
         ];
     }

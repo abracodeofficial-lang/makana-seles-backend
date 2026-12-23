@@ -70,7 +70,9 @@ class WordPressPublisher extends BasePublisher
             return PublishResult::published($id, "https://mock.invalid/listing/{$property->uuid}", "$method $path (mock)", 'وضع تجريبي');
         }
 
-        $response = $this->send($method, $path, ListingPayload::build($property), $property->uuid);
+        $payload = ListingPayload::build($property);
+        if ($payload['tiktok_url']) $payload['description'] .= '<p><a href="' . e($payload['tiktok_url']) . '">شاهد الفيديو على تيك توك</a></p>';
+        $response = $this->send($method, $path, $payload, $property->uuid);
         $id  = $response->json('id');
         $url = $response->json('url');
         if (!$id || !$url) throw new PublishException('رد ووردبريس بدون id أو url');

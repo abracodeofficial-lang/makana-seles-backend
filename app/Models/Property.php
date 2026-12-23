@@ -34,6 +34,7 @@ class Property extends Model
         'assigned_employee_id', 'commission_rate', 'created_by',
         'ad_license_expiry', 'fal_license_number', 'listing_purpose', 'location_category', 'price_category',
         'rating_location', 'rating_specs', 'rating_price',
+        'sign_suitable', 'sign_status', 'published_site', 'published_aqar', 'published_bayut', 'designs_url', 'brochure_url', 'tiktok_url',
         'marketing_agreement', 'deed_number', 'brokerage_contract_number', 'brokerage_contract_expiry', 'ad_license_url', 'commission_included',
     ];
 
@@ -42,6 +43,10 @@ class Property extends Model
         'ad_license_expiry' => 'date:Y-m-d',
         'brokerage_contract_expiry' => 'date:Y-m-d',
         'commission_included' => 'boolean',
+        'sign_suitable'    => 'boolean',
+        'published_site'   => 'boolean',
+        'published_aqar'   => 'boolean',
+        'published_bayut'  => 'boolean',
         'rating_location'  => 'decimal:1',
         'rating_specs'     => 'decimal:1',
         'rating_price'     => 'decimal:1',
@@ -73,7 +78,7 @@ class Property extends Model
     public function assignedEmployee(): BelongsTo { return $this->belongsTo(Employee::class, 'assigned_employee_id'); }
     public function createdBy(): BelongsTo        { return $this->belongsTo(Employee::class, 'created_by'); }
     public function documents(): HasMany          { return $this->hasMany(PropertyDocument::class); }
-    public function images(): HasMany             { return $this->hasMany(PropertyImage::class)->orderBy('sort_order')->orderBy('id'); }
+    public function images(): HasMany             { return $this->hasMany(PropertyImage::class)->orderByRaw("CASE kind WHEN 'cover' THEN 0 WHEN 'poster' THEN 1 ELSE 2 END")->orderBy('sort_order')->orderBy('id'); }
     public function publications(): HasMany       { return $this->hasMany(PropertyPublication::class); }
     public function visits(): HasMany             { return $this->hasMany(Visit::class); }
 

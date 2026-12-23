@@ -117,7 +117,7 @@ class PropertyController extends BaseController
             'reserved'        => $base()->where('status', 'محجوز')->count(),
             'sold'            => $base()->where('status', 'مباع')->count(),
             'under_review'    => $base()->where('status', 'قيد المراجعة')->count(),
-            'marketing'       => $base()->where('marketing_status', 'جاري')->count(),
+            'marketing'       => $base()->where('status', 'متاح')->count(), // الجاري تسويقها = المتاحة (حالة النشر انشالت من الفورم)
         ];
 
         // كل أنواع العقارات المضافة (حتى اللي عددها صفر) — بتنعرض كبوكسات وبتنفع كخيارات للفلتر

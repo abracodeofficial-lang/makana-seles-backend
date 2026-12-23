@@ -39,7 +39,7 @@ class AuditTrail
         'name' => 'الاسم', 'full_name' => 'الاسم', 'title' => 'العنوان', 'phone' => 'الهاتف', 'whatsapp' => 'الواتساب', 'email' => 'البريد',
         'password' => 'كلمة المرور', 'status' => 'الحالة', 'notes' => 'ملاحظات', 'description' => 'الوصف', 'address' => 'العنوان', 'source' => 'المصدر',
         'type' => 'النوع', 'code' => 'الكود', 'is_active' => 'مفعّل', 'reason' => 'السبب', 'message' => 'الرسالة', 'location' => 'الموقع',
-        'property_code' => 'كود العقار', 'property_type_id' => 'فئة العقار', 'marketing_type_id' => 'نوع التسويق', 'usage_type_id' => 'الاستخدام',
+        'property_code' => 'كود العقار', 'property_type_id' => 'نوع العقار', 'marketing_type_id' => 'فئة العقارات', 'usage_type_id' => 'الاستخدام',
         'is_verified' => 'محقق', 'listed_price' => 'السعر المعروض', 'net_price' => 'السعر الصافي', 'price_per_meter' => 'سعر المتر',
         'discount_amount' => 'الخصم', 'trial_property_code' => 'الكود التجريبي', 'trial_publish_date' => 'تاريخ النشر التجريبي', 'trial_added_date' => 'تاريخ الإضافة التجريبي', 'total_area' => 'المساحة (رقم)', 'total_area_text' => 'المساحة','land_area' => 'مساحة الأرض', 'building_area' => 'مساحة البناء',
         'city_id' => 'المدينة', 'neighborhood_id' => 'الحي', 'street' => 'عرض الشارع', 'street_width' => 'عرض الشارع', 'building_number' => 'رقم المبنى',

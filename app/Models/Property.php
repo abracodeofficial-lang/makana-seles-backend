@@ -9,6 +9,9 @@ class Property extends Model
 {
     use \App\Support\TracksDeletion;
 
+    // فئة السعر — نفس قائمة الفورم
+    public const PRICE_CATEGORIES = ['أقل من مليون', 'من مليون إلى 2 مليون', 'من 2 إلى 3 مليون', 'من 3 إلى 4 مليون', 'من 4 إلى 5 مليون', 'من 5 إلى 10 مليون', 'أكثر من 10 مليون'];
+
     protected $fillable = [
         'property_code', 'trial_property_code', 'trial_publish_date','name', 'property_type_id', 'marketing_type_id',
         'usage_type_id', 'status', 'is_verified', 'source',
@@ -29,7 +32,7 @@ class Property extends Model
         'photos_url', 'video_url', 'virtual_tour_url', 'photos_count',
         'photo_status', 'design_status', 'video_status', 'marketing_status',
         'assigned_employee_id', 'commission_rate', 'created_by',
-        'ad_license_expiry', 'fal_license_number', 'listing_purpose', 'location_category',
+        'ad_license_expiry', 'fal_license_number', 'listing_purpose', 'location_category', 'price_category',
     ];
 
     protected $casts = [

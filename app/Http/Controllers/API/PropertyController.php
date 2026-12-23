@@ -213,6 +213,7 @@ class PropertyController extends BaseController
             'fal_license_number' => 'nullable|string|max:50',
             'listing_purpose'    => 'nullable|in:بيع,إيجار',
             'location_category'  => 'nullable|string|max:100',
+            'price_category'     => ['nullable', \Illuminate\Validation\Rule::in(Property::PRICE_CATEGORIES)],
             'plan_number'        => 'nullable|string|max:50',
             'plot_number'        => 'nullable|string|max:50',
             'map_url'            => 'nullable|url',
@@ -289,6 +290,7 @@ class PropertyController extends BaseController
             'fal_license_number' => 'nullable|string|max:50',
             'listing_purpose'    => 'nullable|in:بيع,إيجار',
             'location_category'  => 'nullable|string|max:100',
+            'price_category'     => ['nullable', \Illuminate\Validation\Rule::in(Property::PRICE_CATEGORIES)],
             'status'             => 'sometimes|required|in:متاح,محجوز,مباع,قيد المراجعة',
         ]);
         $property->update($this->fillDefaults($this->resolveArea($request->except(['property_code', 'created_by']))));

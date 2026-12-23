@@ -38,9 +38,14 @@ class PropertyController extends BaseController
     {
         $rules = [];
         foreach (self::BASIC_REQUIRED as $key => $label) {
-            $rules[$key] = array_merge($partial ? ['sometimes'] : [], ['required'], in_array($key, ['net_price', 'listed_price'], true) ? ['numeric', 'gt:0'] : []);
+            $rules[$key] = array_merge($partial ? ['sometimes'] : [], ['required'], match ($key) {
+                'net_price', 'listed_price' => ['numeric', 'gt:0'],
+                'commission_rate'           => ['bail', 'numeric', 'gt:0', 'between:40,100', 'multiple_of:10'], // 40، 50، ... 100
+                default                     => [],
+            });
         }
-        $request->validate($rules, ['required' => ':attribute: حقل مطلوب', 'gt' => ':attribute: حقل مطلوب'], self::BASIC_REQUIRED);
+        $request->validate($rules, ['required' => ':attribute: حقل مطلوب', 'gt' => ':attribute: حقل مطلوب',
+            'commission_rate.between' => 'عمولة مكانة: اختار النسبة من القائمة', 'commission_rate.multiple_of' => 'عمولة مكانة: اختار النسبة من القائمة'], self::BASIC_REQUIRED);
     }
 
     private function fillDefaults(array $data): array

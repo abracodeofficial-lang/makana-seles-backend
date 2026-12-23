@@ -41,6 +41,7 @@ class PropertyController extends BaseController
             $rules[$key] = array_merge($partial ? ['sometimes'] : [], ['required'], match ($key) {
                 'net_price', 'listed_price' => ['numeric', 'gt:0'],
                 'commission_rate'           => ['bail', 'numeric', 'gt:0', 'between:40,100', 'multiple_of:10'], // 40، 50، ... 100
+                'trial_publish_date'        => ['date'],
                 default                     => [],
             });
         }
@@ -300,6 +301,8 @@ class PropertyController extends BaseController
         $data = $this->fillDefaults($this->resolveArea($data));
         $data['created_by'] = $request->user()->id;
         $property = Property::create($data);
+        // العقار انضاف من مسودة: المسودة خلصت
+        if ($request->filled('draft_id')) \App\Models\PropertyDraft::whereKey($request->integer('draft_id'))->delete();
 
         NotificationLog::send(
             $request->user()->id,

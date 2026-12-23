@@ -29,7 +29,7 @@ class AuditTrail
 
     // ضجيج أو تفاصيل تقنية — ما بتتسجل
     private const SKIPPED = [
-        'AuditLog', 'NotificationLog', 'PushSubscription', 'WaCampaignRecipient', 'ContactListMember', 'WaGatewaySetting', 'User', 'PropertyPublication', 'PublicationLog',
+        'AuditLog', 'NotificationLog', 'PushSubscription', 'WaCampaignRecipient', 'ContactListMember', 'WaGatewaySetting', 'User', 'PropertyPublication', 'PublicationLog', 'PropertyDraft',
     ];
 
     private const IGNORED_FIELDS = ['id', 'created_at', 'updated_at', 'deleted_at', 'deleted_by', 'created_by', 'remember_token', 'uuid', 'ready_at', 'ready_by', 'sort_order'];

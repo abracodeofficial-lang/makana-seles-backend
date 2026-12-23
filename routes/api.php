@@ -109,6 +109,14 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\SpecialistScope::class])
         Route::get('properties/{id}/images-zip',        'imagesZip');
     });
 
+    // مسودات العقارات
+    Route::prefix('property-drafts')->middleware('can:property.write')->controller(\App\Http\Controllers\API\PropertyDraftController::class)->group(function () {
+        Route::get('/',        'index');
+        Route::post('/',       'store');
+        Route::put('{id}',     'update');
+        Route::delete('{id}',  'destroy');
+    });
+
     // العقارات
     Route::prefix('properties')->group(function () {
         Route::get('/',                             [PropertyController::class, 'index'])->middleware('can:property.view');

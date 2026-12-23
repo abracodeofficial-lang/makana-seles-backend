@@ -69,7 +69,7 @@ Route::prefix('lookup')->group(function () {
 // ============================================================
 // كل الروتات التالية تحتاج Sanctum Token
 // ============================================================
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', \App\Http\Middleware\SpecialistScope::class])->group(function () {
 
     // Auth
     Route::prefix('auth')->group(function () {
@@ -165,6 +165,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::patch('{id}/operation-status',   'operationStatus');
         Route::patch('{id}/operation-employee', 'operationEmployee');
         Route::patch('{id}/status',             'status');
+        Route::patch('{id}/property-status',    'propertyStatus');
         Route::delete('{id}',                   'destroy');
     });
     Route::put('lead-request-updates/{id}', [\App\Http\Controllers\API\LeadRequestController::class, 'editUpdate']);

@@ -45,6 +45,7 @@ class LeadRequestController extends BaseController
         if (!in_array($role, ['operation', 'specialist'], true)) {
             $role = $manager || $user->is_specialist || LeadRequest::where('broker_employee_id', $user->id)->exists() ? 'specialist' : 'operation';
         }
+        if ($user->isLimitedSpecialist()) $role = 'specialist';
         $col = $role === 'operation' ? 'operation_employee_id' : 'broker_employee_id';
         $who = $manager ? $request->query('employee_id') : $user->id;
         // موظف الأوبريشن بتبويب الأخصائي: عملاؤه اللي سلّمهم للأخصائيين بس، للمتابعة بدون تعديل
@@ -174,8 +175,19 @@ class LeadRequestController extends BaseController
             ->withCount(['updates as notes_count' => fn($u) => $u->where('type', 'note')])
             ->get();
 
-        $lastNotes = LeadRequestUpdate::whereIn('lead_request_id', $items->pluck('id'))->where('type', 'note')
-            ->with('employee:id,full_name')->orderByDesc('created_at')->orderByDesc('id')->get()
+        $notes = LeadRequestUpdate::whereIn('lead_request_id', $items->pluck('id'))->where('type', 'note')
+            ->with('employee:id,full_name')->orderByDesc('created_at')->orderByDesc('id')->get();
+        // الأخصائي ما بيشوف ملاحظات الأوبريشن (ولا بينحسبوا بالعدد)
+        if ($limited = $request->user()->isLimitedSpecialist()) {
+            $me = (int) $request->user()->id;
+            $authors = $request->user()->visibleNoteAuthors();
+            $ops = $items->pluck('operation_employee_id', 'id');
+            $notes = $notes->filter(fn($n) => (int) $n->employee_id === $me
+                || (in_array((int) $n->employee_id, $authors, true) && (int) $n->employee_id !== (int) $ops[$n->lead_request_id]));
+            $counts = $notes->countBy('lead_request_id');
+            foreach ($items as $it) $it->notes_count = $counts[$it->id] ?? 0;
+        }
+        $lastNotes = $notes
             ->unique('lead_request_id')->keyBy('lead_request_id');
 
         $data = $items->map(function (LeadRequest $r) use ($lastNotes, $today) {
@@ -228,6 +240,7 @@ class LeadRequestController extends BaseController
             'role'      => $role,
             'manager'   => $manager,
             'readonly'  => $watch,
+            'limited'   => $limited,
             'employee_id' => $who ? (int) $who : null,
             'employees' => $employees,
             'stats'     => $stats,
@@ -340,7 +353,7 @@ class LeadRequestController extends BaseController
             'طلب جديد مسلّم إلك',
             "تم تسليمك طلب المهتم {$lead->name} ({$lead->lead_code}){$code} مع كل تحديثاته.",
             'مهتم',
-            "/leads?lead={$lead->id}"
+            "/my-requests?lead={$lead->id}"
         ));
         return $this->done($r, 'تم تسليم الطلب للأخصائي');
     }
@@ -532,6 +545,24 @@ class LeadRequestController extends BaseController
         ));
 
         return $this->success(['moved' => $moved, 'total' => $total], "انتقل {$total} طلب من {$fromName} إلى {$toName}");
+    }
+
+    // PATCH /api/lead-requests/{id}/property-status — حالة العقار من شاشة الطلب (الأخصائي المسؤول أو اللي بيعدّل العقارات)
+    public function propertyStatus(Request $request, int $id): JsonResponse
+    {
+        $r = LeadRequest::with('property')->findOrFail($id);
+        $data = $request->validate(['status' => 'required|in:متاح,محجوز,مباع,قيد المراجعة']);
+        $u = $request->user();
+        if ((int) $r->broker_employee_id !== (int) $u->id && !$u->canWriteProperties()) return $this->error('العقار مش لطلب عندك', 403);
+        if (!$r->property) return $this->error('الطلب مش مربوط بعقار', 422);
+        if ($r->property->status === $data['status']) return $this->error('العقار أصلاً ' . $data['status'], 422);
+
+        DB::transaction(function () use ($r, $data) {
+            $old = $r->property->status;
+            $r->property->update(['status' => $data['status']]);
+            Svc::log($r, "حالة العقار: {$old} ← {$data['status']}");
+        });
+        return $this->done($r, 'تم تحديث حالة العقار');
     }
 
     // PATCH /api/lead-requests/{id}/status — إغلاق / إعادة فتح الطلب

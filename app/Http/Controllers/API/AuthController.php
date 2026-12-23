@@ -49,6 +49,7 @@ class AuthController extends BaseController
                 'status'          => $employee->status,
             ],
             'permissions' => $permissions,
+            'limited'     => $employee->isLimitedSpecialist(),
         ], 'تم تسجيل الدخول بنجاح');
     }
 
@@ -187,6 +188,7 @@ class AuthController extends BaseController
             'employee'    => $employee,
             'permissions' => $permissions,
             'is_admin'    => $employee->isAdmin(),
+            'limited'     => $employee->isLimitedSpecialist(),
             'unread_notifications' => NotificationLog::where('employee_id', $employee->id)
                 ->where('is_read', false)->count(),
         ]);

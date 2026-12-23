@@ -201,6 +201,20 @@ class Employee extends Authenticatable
         return true;
     }
 
+    // أخصائي شغله على طلباته بس (المدير أو اللي عنده اعتماد المهتمين مش محدود)
+    public function isLimitedSpecialist(): bool
+    {
+        return (bool) $this->is_specialist && !$this->hasPermission('leads', 'approve') && !$this->isAdmin();
+    }
+
+    // اللي الأخصائي بيشوف ملاحظاتهم: هو، الأخصائيين، والإدارة (مش الأوبريشن)
+    public function visibleNoteAuthors(): array
+    {
+        return self::withTrashed()->get()
+            ->filter(fn($e) => $e->id === $this->id || $e->is_specialist || $e->permissionGroups()->where('name', 'مدير النظام')->exists())
+            ->pluck('id')->map(fn($id) => (int) $id)->all();
+    }
+
     // الاسم للعرض: الأول والأخير بس، والمركب بيضل كامل (نفس shortName بالواجهة)
     public function getShortNameAttribute(): string
     {

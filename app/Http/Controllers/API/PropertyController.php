@@ -24,6 +24,25 @@ class PropertyController extends BaseController
         'photo_status' => 'جديد', 'design_status' => 'جديد', 'video_status' => 'جديد', 'marketing_status' => 'جديد',
     ];
 
+    // حقول "معلومات العقار" كلها إجبارية
+    private const BASIC_REQUIRED = [
+        'name' => 'اسم العقار', 'property_type_id' => 'نوع العقار', 'total_area_text' => 'المساحة', 'city_id' => 'المدينة', 'neighborhood_id' => 'الحي',
+        'usage_type_id' => 'الاستخدام', 'trial_property_code' => 'الكود', 'marketing_type_id' => 'فئة العقارات', 'price_category' => 'فئة السعر',
+        'location_category' => 'فئة المواقع', 'plot_number' => 'رقم القطعة', 'plan_number' => 'رقم المخطط', 'map_url' => 'رابط موقع العقار',
+        'net_price' => 'السعر الصافي', 'listed_price' => 'السعر المعروض', 'commission_rate' => 'عمولة مكانة',
+        'trial_publish_date' => 'تاريخ النشر التجريبي', 'status' => 'الحالة',
+    ];
+
+    // بالتعديل: الحقل المبعوت ما بيصير فاضي (تغيير الحالة لحالها من الكرت بيضل شغال)
+    private function requireBasicInfo(Request $request, bool $partial = false): void
+    {
+        $rules = [];
+        foreach (self::BASIC_REQUIRED as $key => $label) {
+            $rules[$key] = array_merge($partial ? ['sometimes'] : [], ['required'], in_array($key, ['net_price', 'listed_price'], true) ? ['numeric', 'gt:0'] : []);
+        }
+        $request->validate($rules, ['required' => ':attribute: حقل مطلوب', 'gt' => ':attribute: حقل مطلوب'], self::BASIC_REQUIRED);
+    }
+
     private function fillDefaults(array $data): array
     {
         foreach (self::NOT_NULL_DEFAULTS as $key => $default) {
@@ -172,8 +191,9 @@ class PropertyController extends BaseController
     public function store(Request $request): JsonResponse
     {
         abort_unless(\Illuminate\Support\Facades\Gate::allows('property.write'), 403, 'ليس لديك صلاحية لتعديل العقارات');
+        $this->requireBasicInfo($request);
         $data = $request->validate([
-            // المعلومات الأساسية — الاسم والمالك فقط إلزاميان
+            // المعلومات الأساسية
             'name'               => 'required|string|max:255',
             'trial_property_code' => 'nullable|string|max:50',
             'trial_publish_date'  => 'nullable|string|max:100',
@@ -205,7 +225,7 @@ class PropertyController extends BaseController
             'ad_license_expiry'  => 'nullable|date',
             'fal_license_number' => 'nullable|string|max:50',
             'listing_purpose'    => 'nullable|in:بيع,إيجار',
-            'location_category'  => 'nullable|string|max:100',
+            'location_category'  => ['nullable', \Illuminate\Validation\Rule::in(\App\Support\Directions::ALLOWED)],
             'sign_suitable'      => 'nullable|boolean',
             'sign_status'        => 'nullable|in:توجد لوحة مكانة,توجد لوحة وسيط,لا توجد لوحة',
             'published_site'     => 'nullable|boolean',
@@ -292,6 +312,7 @@ class PropertyController extends BaseController
     {
         abort_unless(\Illuminate\Support\Facades\Gate::allows('property.write'), 403, 'ليس لديك صلاحية لتعديل العقارات');
         $property = Property::findOrFail($id);
+        $this->requireBasicInfo($request, true);
         $request->validate([
             'direction'          => ['nullable', \Illuminate\Validation\Rule::in(\App\Support\Directions::ALLOWED)],
             'total_area_text'    => 'nullable|string|max:50',
@@ -300,7 +321,7 @@ class PropertyController extends BaseController
             'ad_license_expiry'  => 'nullable|date',
             'fal_license_number' => 'nullable|string|max:50',
             'listing_purpose'    => 'nullable|in:بيع,إيجار',
-            'location_category'  => 'nullable|string|max:100',
+            'location_category'  => ['nullable', \Illuminate\Validation\Rule::in(\App\Support\Directions::ALLOWED)],
             'sign_suitable'      => 'nullable|boolean',
             'sign_status'        => 'nullable|in:توجد لوحة مكانة,توجد لوحة وسيط,لا توجد لوحة',
             'published_site'     => 'nullable|boolean',

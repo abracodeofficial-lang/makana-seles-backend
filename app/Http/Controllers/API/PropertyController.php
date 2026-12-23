@@ -9,7 +9,6 @@ use Illuminate\Support\Facades\Storage;
 
 class PropertyController extends BaseController
 {
-    private const DIRECTIONS = ['شمالية', 'جنوبية', 'شرقية', 'غربية', 'شمالية شرقية', 'شمالية غربية', 'جنوبية شرقية', 'جنوبية غربية', 'وسطى'];
 
     // أعمدة بالـDB ما بتقبل NULL (إلها قيمة افتراضية) — حقل فاضي بالفورم بيوصل null وبيعمل 500
     private const NOT_NULL_DEFAULTS = [
@@ -135,7 +134,7 @@ class PropertyController extends BaseController
         $dirCounts = $baseWithout('direction')->selectRaw('direction, count(*) as count')
             ->whereNotNull('direction')->groupBy('direction')
             ->pluck('count', 'direction');
-        $byDirection = collect(self::DIRECTIONS)
+        $byDirection = collect(\App\Support\Directions::SHOWN)
             ->map(fn($d) => ['label' => $d, 'count' => (int) ($dirCounts[$d] ?? 0)])
             ->values();
 
@@ -205,7 +204,7 @@ class PropertyController extends BaseController
             'neighborhood_id'    => 'nullable|exists:neighborhoods,id',
             'street'             => 'nullable|string',
             'building_number'    => 'nullable|string',
-            'direction'          => 'nullable|string',
+            'direction'          => ['nullable', \Illuminate\Validation\Rule::in(\App\Support\Directions::ALLOWED)],
             'facade'             => 'nullable|string|max:100',
             'has_brokerage_contract' => 'nullable|boolean',
             'license_number'     => 'nullable|string|max:50',
@@ -300,6 +299,7 @@ class PropertyController extends BaseController
         abort_unless(\Illuminate\Support\Facades\Gate::allows('property.write'), 403, 'ليس لديك صلاحية لتعديل العقارات');
         $property = Property::findOrFail($id);
         $request->validate([
+            'direction'          => ['nullable', \Illuminate\Validation\Rule::in(\App\Support\Directions::ALLOWED)],
             'total_area_text'    => 'nullable|string|max:50',
             'trial_property_code' => 'nullable|string|max:50',
             'trial_publish_date'  => 'nullable|string|max:100',

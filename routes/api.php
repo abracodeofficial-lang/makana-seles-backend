@@ -49,6 +49,7 @@ Route::get('push/public-key', [\App\Http\Controllers\API\PushController::class, 
 // LOOKUP — بيانات القوائم (بدون توثيق)
 // ============================================================
 Route::prefix('lookup')->group(function () {
+    Route::get('directions', fn() => response()->json(\App\Support\Directions::SHOWN));
     Route::get('cities', function () {
         return response()->json(City::orderBy('name')->get(['id', 'name']));
     });

@@ -9,7 +9,6 @@ use Illuminate\Http\Request;
 class OwnerController extends BaseController
 {
     private const OWNER_TYPES = ['مالك', 'وكيل', 'وسيط', 'مكتب', 'مطور', 'مشروع'];
-    private const DIRECTIONS  = ['شمالية', 'جنوبية', 'شرقية', 'غربية', 'شمالية شرقية', 'شمالية غربية', 'جنوبية شرقية', 'جنوبية غربية', 'وسطى'];
     private const PRICE_RANGES = ['lt4' => 'أقل من 4M', '4to10' => 'بين 4M-10M', 'gt10' => 'أعلى من 10M'];
 
     // كود المالك بيتولّد من آخر 4 أرقام بالواتساب — فالواتساب إجباري
@@ -100,7 +99,7 @@ class OwnerController extends BaseController
 
         $dirCounts = $propsBase('direction')->selectRaw('direction, count(*) as count')
             ->whereNotNull('direction')->groupBy('direction')->pluck('count', 'direction');
-        $byDirection = collect(self::DIRECTIONS)
+        $byDirection = collect(\App\Support\Directions::SHOWN)
             ->map(fn($d) => ['label' => $d, 'count' => (int) ($dirCounts[$d] ?? 0)])->values();
 
         $byPrice = collect(self::PRICE_RANGES)

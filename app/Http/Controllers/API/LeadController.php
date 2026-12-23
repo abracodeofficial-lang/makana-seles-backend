@@ -11,9 +11,6 @@ use Illuminate\Http\Request;
 class LeadController extends BaseController
 {
     private const PRICE_CATEGORIES = ['أقل من 4M', 'بين 4-10M', 'أعلى من 10M'];
-    private const DIRECTIONS       = ['شمالية', 'جنوبية', 'شرقية', 'غربية', 'شمالية شرقية', 'شمالية غربية', 'جنوبية شرقية', 'جنوبية غربية', 'وسطى'];
-    // الاتجاهات اللي بتظهر بفلتر وتوزيع المهتمين (الباقي مسموح بالبيانات بس لأن في عقارات مسجّلة عليه)
-    private const SHOWN_DIRECTIONS = ['شمالية', 'جنوبية', 'شرقية', 'غربية', 'شمالية شرقية', 'وسطى'];
     private const REQUEST_STATUSES = ['مفتوح', 'مغلق'];
     private const APPLICANT_TYPES  = ['مهتم', 'مشتري', 'مستأجر', 'وسيط', 'وكيل', 'مطور'];
     private const FOLLOW_UP_STATUSES = ['اليوم', 'قادم', 'متأخر'];
@@ -95,7 +92,7 @@ class LeadController extends BaseController
             ->map(fn($v) => ['label' => $v, 'count' => (int) ($counts[$v] ?? 0)])->values();
 
         $byBudget    = $fixed(self::PRICE_CATEGORIES, $countBy('price_category', 'price_category'));
-        $byDirection = $fixed(self::SHOWN_DIRECTIONS, $countBy('direction', 'direction'));
+        $byDirection = $fixed(\App\Support\Directions::SHOWN, $countBy('direction', 'direction'));
         $byStatus    = $fixed(self::REQUEST_STATUSES, $countBy('request_status', 'request_status'));
         $byApplicant = $fixed(self::APPLICANT_TYPES, $countBy('applicant_type', 'applicant_type'));
         $byFollowUp  = collect(self::FOLLOW_UP_STATUSES)->map(fn($v) => ['label' => $v,
@@ -180,7 +177,7 @@ class LeadController extends BaseController
             'applicant_type'        => 'required|in:مهتم,مشتري,مستأجر,وسيط,وكيل,مطور',
             'source'                => 'required|string',
             'property_type_id'      => 'nullable|exists:property_types,id',
-            'direction'             => 'nullable|in:شمالية,جنوبية,شرقية,غربية,شمالية شرقية,شمالية غربية,جنوبية شرقية,جنوبية غربية,وسطى',
+            'direction'             => ['nullable', \Illuminate\Validation\Rule::in(\App\Support\Directions::ALLOWED)],
             'trial_added_date'      => 'nullable|date_format:Y-m-d|after_or_equal:2000-01-01|before_or_equal:today',
             'city_id'               => 'nullable|exists:cities,id',
             'neighborhood_id'       => 'nullable|exists:neighborhoods,id',
@@ -280,7 +277,7 @@ class LeadController extends BaseController
         $p = Property::find($ids[0]);
         if (!$p) return;
         $fill = ['property_type_id' => $p->property_type_id];
-        if (in_array($p->direction, self::DIRECTIONS, true)) $fill['direction'] = $p->direction;
+        if (in_array($p->direction, \App\Support\Directions::ALLOWED, true)) $fill['direction'] = $p->direction;
         if ($p->listed_price !== null && (float) $p->listed_price > 0) {
             $price = (float) $p->listed_price;
             $fill['budget'] = $price;

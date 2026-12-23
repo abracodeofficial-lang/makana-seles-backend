@@ -29,7 +29,7 @@ class PropertyController extends BaseController
         'name' => 'اسم العقار', 'property_type_id' => 'نوع العقار', 'total_area_text' => 'المساحة', 'city_id' => 'المدينة', 'neighborhood_id' => 'الحي',
         'usage_type_id' => 'الاستخدام', 'trial_property_code' => 'الكود', 'marketing_type_id' => 'فئة العقارات', 'price_category' => 'فئة السعر',
         'location_category' => 'فئة المواقع', 'plot_number' => 'رقم القطعة', 'plan_number' => 'رقم المخطط', 'map_url' => 'رابط موقع العقار',
-        'net_price' => 'السعر الصافي', 'listed_price' => 'السعر المعروض', 'commission_rate' => 'عمولة مكانة',
+        'net_price' => 'السعر الصافي', 'listed_price' => 'السعر المعروض',
         'trial_publish_date' => 'تاريخ النشر التجريبي', 'status' => 'الحالة',
     ];
 
@@ -40,13 +40,14 @@ class PropertyController extends BaseController
         foreach (self::BASIC_REQUIRED as $key => $label) {
             $rules[$key] = array_merge($partial ? ['sometimes'] : [], ['required'], match ($key) {
                 'total_area_text', 'net_price', 'listed_price' => ['bail', 'numeric', 'gt:0'],
-                'commission_rate'           => ['bail', 'numeric', 'gt:0', 'between:40,100', 'multiple_of:10'], // 40، 50، ... 100
                 'trial_publish_date'        => ['date'],
                 default                     => [],
             });
         }
+        // عمولة مكانة (بمعلومات المالك) اختيارية: 40، 50، ... 100، و0 = ما تحددت
+        $rules['commission_rate'] = ['nullable', 'regex:/^(0|[4-9]0|100)(\.0+)?$/'];
         $request->validate($rules, ['required' => ':attribute: حقل مطلوب', 'gt' => ':attribute: حقل مطلوب', 'numeric' => ':attribute: لازم يكون رقم',
-            'commission_rate.between' => 'عمولة مكانة: اختار النسبة من القائمة', 'commission_rate.multiple_of' => 'عمولة مكانة: اختار النسبة من القائمة'], self::BASIC_REQUIRED);
+            'commission_rate.regex' => 'عمولة مكانة: اختار النسبة من القائمة'], self::BASIC_REQUIRED);
     }
 
     private function fillDefaults(array $data): array

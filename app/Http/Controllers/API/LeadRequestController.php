@@ -551,7 +551,7 @@ class LeadRequestController extends BaseController
     public function propertyStatus(Request $request, int $id): JsonResponse
     {
         $r = LeadRequest::with('property')->findOrFail($id);
-        $data = $request->validate(['status' => 'required|in:متاح,محجوز,مباع,قيد المراجعة']);
+        $data = $request->validate(['status' => 'required|in:متاح,محجوز,مباع']);
         $u = $request->user();
         if ((int) $r->broker_employee_id !== (int) $u->id && !$u->canWriteProperties()) return $this->error('العقار مش لطلب عندك', 403);
         if (!$r->property) return $this->error('الطلب مش مربوط بعقار', 422);

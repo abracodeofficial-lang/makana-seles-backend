@@ -7,6 +7,7 @@ use App\Models\Employee;
 use App\Models\NotificationLog;
 use App\Models\Property;
 use App\Models\PropertyPublication;
+use App\Support\PublishState;
 use Illuminate\Support\Collection;
 
 class PublicationService
@@ -88,7 +89,7 @@ class PublicationService
         if ($published->isEmpty()) return;
 
         $hash    = ListingPayload::hash($property->fresh());
-        $changed = $published->filter(fn($p) => $p->payload_hash !== $hash);
+        $changed = $published->filter(fn($p) => $p->payload_hash !== $hash && !$p->isMock());
         if ($changed->isEmpty()) return;
 
         foreach ($changed as $publication) {
@@ -98,6 +99,27 @@ class PublicationService
 
         BayutFeed::forget();
         $this->notifyPublishers('عقار يحتاج إعادة نشر', "تعدّلت بيانات {$property->name} ({$property->property_code}) وهو منشور", 'تحذير', "/publishing/{$property->id}");
+    }
+
+    // إرسال العقار للمدير: بيشتغل مرة وحدة، وما بيرجّع عقار قيد المراجعة أو منشور
+    public function submitForReview(Property $property, Employee $by): bool
+    {
+        $sent = Property::whereKey($property->id)
+            ->where(fn($q) => $q->whereNull('workflow_status')->orWhereIn('workflow_status', [PublishState::NONE, PublishState::REJECTED]))
+            ->update(['workflow_status' => PublishState::REVIEW, 'return_note' => null, 'ready_at' => now(), 'ready_by' => $by->id]);
+        if (!$sent) return false;
+
+        Employee::active()->get()->filter(fn($e) => $e->id !== $by->id && $e->canApprovePublishing())
+            ->each(fn($e) => NotificationLog::send($e->id, 'عقار بانتظار موافقتك للنشر', "{$property->name} ({$property->property_code}) — من {$by->short_name}", 'معلومة', "/publishing/{$property->id}"));
+        return true;
+    }
+
+    // الموظف اللي أضاف العقار، واللي أرسله للمراجعة إذا كان غيره
+    public function notifySubmitters(Property $property, int $exceptId, string $title, string $body, string $type): void
+    {
+        foreach (array_unique(array_filter([$property->created_by, $property->ready_by])) as $id) {
+            if ((int) $id !== $exceptId) NotificationLog::send($id, $title, $body, $type, "/properties?open={$property->id}");
+        }
     }
 
     public function notifyPublishers(string $title, string $body, string $type = 'معلومة', ?string $url = null): void

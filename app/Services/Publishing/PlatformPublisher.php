@@ -16,6 +16,9 @@ interface PlatformPublisher
     /** @return string[] قائمة النواقص (فاضية = جاهز للنشر) */
     public function validate(Property $property): array;
 
+    /** @return string[] نواقص بتظهر كتنبيه وما بتمنع النشر */
+    public function warnings(Property $property): array;
+
     public function publish(Property $property, PropertyPublication $publication): PublishResult;
     public function update(Property $property, PropertyPublication $publication): PublishResult;
     public function unpublish(Property $property, PropertyPublication $publication): PublishResult;

@@ -201,6 +201,12 @@ class Employee extends Authenticatable
         return true;
     }
 
+    // مدير النشر: مدير النظام أو اللي عنده "اعتماد" على صفحة النشر
+    public function canApprovePublishing(): bool
+    {
+        return $this->hasPermission('publishing', 'approve') || $this->isAdmin();
+    }
+
     // أخصائي شغله على طلباته بس (المدير أو اللي عنده اعتماد المهتمين مش محدود)
     public function isLimitedSpecialist(): bool
     {

@@ -32,7 +32,8 @@ class AppServiceProvider extends ServiceProvider
         });
 
         // موديول النشر: الناشر بينشر وما بيعدّل، مدخل البيانات بيعدّل وما بيوصل للنشر
-        Gate::define('publishing.view',  fn($u) => $u->isAdmin() || $u->hasPermission('publishing', 'view'));
+        Gate::define('publishing.view',  fn($u) => $u->isAdmin() || $u->hasPermission('publishing', 'view') || $u->canApprovePublishing());
+        Gate::define('publishing.approve', fn($u) => $u->canApprovePublishing());
         Gate::define('publishing.act',   fn($u) => $u->isAdmin() || $u->hasPermission('publishing', 'edit'));
         Gate::define('publishing.admin', fn($u) => $u->isAdmin());
         Gate::define('property.write',   fn($u) => $u->canWriteProperties());

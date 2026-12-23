@@ -9,6 +9,7 @@ use App\Services\Publishing\BayutFeed;
 use App\Services\Publishing\ListingPayload;
 use App\Services\Publishing\Platforms\AqarManualPublisher;
 use App\Services\Publishing\PublicationService;
+use App\Support\PublishState;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -25,7 +26,7 @@ class PublishingController extends BaseController
         abort_unless(Gate::allows($ability), 403, 'ليس لديك صلاحية لهذا الإجراء');
     }
 
-    // GET /api/publishing?tab=ready|published|needs_update|failed|all&search=&page=
+    // GET /api/publishing?tab=ready|published|rejected|needs_update|failed|all&search=&page=
     public function index(Request $request): JsonResponse
     {
         $this->gate('publishing.view');
@@ -33,7 +34,8 @@ class PublishingController extends BaseController
         $byStatus = fn($q, $status) => $q->whereHas('publications', fn($p) => $p->where('status', $status));
         $tabs = [
             'ready'        => fn($q) => $q->where('workflow_status', 'ready_for_publish'),
-            'published'    => fn($q) => $byStatus($q, PropertyPublication::PUBLISHED),
+            'published'    => fn($q) => $q->where('workflow_status', PublishState::PUBLISHED),
+            'rejected'     => fn($q) => $q->where('workflow_status', PublishState::REJECTED),
             'needs_update' => fn($q) => $byStatus($q, PropertyPublication::NEEDS_UPDATE),
             'failed'       => fn($q) => $byStatus($q, PropertyPublication::FAILED),
             'all'          => fn($q) => $q->whereIn('workflow_status', ['ready_for_publish', 'in_publishing', 'returned']),
@@ -57,10 +59,12 @@ class PublishingController extends BaseController
             'property_code'   => $p->property_code,
             'license_number'  => $p->license_number,
             'workflow_status' => $p->workflow_status,
+            'publish_state'   => PublishState::of($p),
+            'return_note'     => $p->return_note,
             'ready_at'        => $p->ready_at,
             'entered_by'      => $p->createdBy?->short_name,
             'thumbnail'       => $p->images->first()?->url,
-            'statuses'        => $p->publications->pluck('status', 'platform'),
+            'statuses'        => $p->publications->mapWithKeys(fn($x) => [$x->platform => $x->shownStatus()]),
         ]);
 
         return response()->json([
@@ -86,8 +90,9 @@ class PublishingController extends BaseController
             $pub = $pubs->get($key);
             return $platform->describe() + [
                 'missing'      => $platform->validate($property),
-                'status'       => $pub?->status,
-                'external_url' => $pub?->external_url,
+                'warnings'     => $platform->warnings($property),
+                'status'       => $pub?->shownStatus(),
+                'external_url' => $pub?->isMock() ? null : $pub?->external_url,
                 'error'        => $pub?->error_message,
                 'published_at' => $pub?->published_at,
             ];
@@ -104,10 +109,35 @@ class PublishingController extends BaseController
         return $this->success([
             'property'  => $property->only(['id', 'name', 'property_code', 'listed_price', 'total_area', 'total_area_text', 'listing_purpose', 'license_number', 'ad_license_expiry', 'fal_license_number', 'workflow_status', 'return_note', 'latitude', 'longitude', 'description'])
                 + ['type' => $property->propertyType?->name, 'city' => $property->city?->name, 'neighborhood' => $property->neighborhood?->name,
-                   'entered_by' => $property->createdBy?->short_name, 'images' => $property->images],
+                   'publish_state' => PublishState::of($property), 'entered_by' => $property->createdBy?->short_name, 'images' => $property->images],
             'platforms' => $platforms,
             'logs'      => $logs,
         ]);
+    }
+
+    // POST /api/publishing/properties/{id}/approve — موافقة المدير = نشر مباشر على الموقع
+    public function approve(Request $request, int $id): JsonResponse
+    {
+        $this->gate('publishing.approve');
+
+        // القفل بيمنع موافقتين بنفس اللحظة
+        [$property, $result] = \Illuminate\Support\Facades\DB::transaction(function () use ($request, $id) {
+            $property = Property::lockForUpdate()->findOrFail($id);
+            abort_unless($property->workflow_status === PublishState::REVIEW, 422, 'العقار مش قيد المراجعة');
+            return [$property, $this->service->dispatch($property, ['wordpress'], $request->user()->id)['wordpress']];
+        });
+        if (!$result['ok']) return $this->error("ما انتشر العقار — {$result['message']}", 422);
+
+        $this->service->notifySubmitters($property, $request->user()->id, 'تمت الموافقة على نشر العقار', "{$property->name} ({$property->property_code})", 'نجاح');
+        return $this->success(null, 'تمت الموافقة وانبعت العقار للنشر');
+    }
+
+    // النشر على باقي المنصات أو التحديث بيصير بس بعد موافقة المدير
+    private function requireApproved(int $id): Property
+    {
+        $property = Property::findOrFail($id);
+        abort_unless($property->workflow_status === PublishState::PUBLISHED, 422, 'العقار لازم يوافق عليه المدير أول');
+        return $property;
     }
 
     // POST /api/publishing/properties/{id}/publish  { platforms: [...] }
@@ -116,7 +146,7 @@ class PublishingController extends BaseController
         $this->gate('publishing.act');
         $data = $request->validate(['platforms' => 'required|array|min:1', 'platforms.*' => 'string']);
 
-        $results = $this->service->dispatch(Property::findOrFail($id), $data['platforms'], $request->user()->id);
+        $results = $this->service->dispatch($this->requireApproved($id), $data['platforms'], $request->user()->id);
         return $this->success($results, 'تم إرسال الطلب');
     }
 
@@ -135,20 +165,19 @@ class PublishingController extends BaseController
         return $this->success(['count' => $live->count()], 'تم إرسال طلب الإيقاف');
     }
 
-    // POST /api/publishing/properties/{id}/return  { note }
+    // POST /api/publishing/properties/{id}/return  { note } — رفض النشر وإرجاعه للموظف
     public function returnToEntry(Request $request, int $id): JsonResponse
     {
-        $this->gate('publishing.act');
-        $data = $request->validate(['note' => 'required|string|max:2000'], ['note.required' => 'لازم تكتب ملاحظة للإرجاع']);
+        $this->gate('publishing.approve');
+        $data = $request->validate(['note' => 'required|string|max:2000'], ['note.required' => 'لازم تكتب ملاحظة الرفض']);
 
         $property = Property::findOrFail($id);
-        Property::whereKey($id)->update(['workflow_status' => 'returned', 'return_note' => $data['note']]);
+        $rejected = Property::whereKey($id)->where('workflow_status', PublishState::REVIEW)
+            ->update(['workflow_status' => PublishState::REJECTED, 'return_note' => $data['note']]);
+        if (!$rejected) return $this->error('العقار مش قيد المراجعة', 422);
 
-        foreach (array_unique(array_filter([$property->created_by, $property->ready_by])) as $employeeId) {
-            \App\Models\NotificationLog::send($employeeId, 'عقار رجع للتعديل', "{$property->name} ({$property->property_code}): {$data['note']}", 'تحذير', "/properties?open={$id}");
-        }
-
-        return $this->success(null, 'تم إرجاع العقار لمدخل البيانات');
+        $this->service->notifySubmitters($property, $request->user()->id, 'مرفوض النشر — عقار رجعلك للتعديل', "{$property->name} ({$property->property_code}): {$data['note']}", 'تحذير');
+        return $this->success(null, 'تم رفض النشر وإرجاع العقار للموظف');
     }
 
     // POST /api/publishing/properties/{id}/confirm/{platform}  { url } — تأكيد النشر اليدوي
@@ -160,7 +189,7 @@ class PublishingController extends BaseController
         $connector = $this->service->platform($platform);
         abort_unless($connector && ($connector->describe()['manual'] ?? false), 422, 'هاي المنصة مش يدوية');
 
-        $property = Property::findOrFail($id);
+        $property = $this->requireApproved($id);
         $missing  = $connector->validate($property);
         if ($missing) return $this->error('نواقص: ' . implode('، ', $missing), 422);
 

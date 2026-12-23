@@ -113,6 +113,7 @@ class PropertyController extends BaseController
         if ($request->price_max)         $query->where('listed_price', '<=', $request->price_max);
         if ($request->code)              $query->where(fn($q) => $q->where('property_code', 'like', "%{$request->code}%")->orWhere('trial_property_code', 'like', "%{$request->code}%"));
         \App\Support\PriceCategories::apply($query, $request->price_range);
+        \App\Support\PublishState::apply($query, $request->publish_state);
 
         return $query;
     }
@@ -125,6 +126,7 @@ class PropertyController extends BaseController
             'propertyType:id,name',
             'city:id,name',
             'neighborhood:id,name',
+            'publications',
         ]), $request);
 
         // إحصائيات — بتتبع نفس الفلاتر المطبّقة على الجدول
@@ -135,7 +137,6 @@ class PropertyController extends BaseController
             'available'       => $base()->where('status', 'متاح')->count(),
             'reserved'        => $base()->where('status', 'محجوز')->count(),
             'sold'            => $base()->where('status', 'مباع')->count(),
-            'under_review'    => $base()->where('status', 'قيد المراجعة')->count(),
             'marketing'       => $base()->where('status', 'متاح')->count(), // الجاري تسويقها = المتاحة (حالة النشر انشالت من الفورم)
         ];
 
@@ -158,12 +159,21 @@ class PropertyController extends BaseController
             ->map(fn($d) => ['label' => $d, 'count' => (int) ($dirCounts[$d] ?? 0)])
             ->values();
 
+        $pubCounts = $baseWithout('publish_state')->selectRaw('workflow_status, count(*) as count')->groupBy('workflow_status')->pluck('count', 'workflow_status');
+        $byPublish = collect(\App\Support\PublishState::STATES)
+            ->map(fn($s, $k) => ['key' => $k, 'label' => $s['label'], 'count' => (int) ($pubCounts[$s['workflow']] ?? 0)])->values();
+
+        $page = $query->latest()->paginate(12);
+        $this->hideOwners($page->getCollection());
+        \App\Support\PublishState::attach($page->getCollection());
+
         return response()->json([
             'status'       => true,
             'stats'        => $stats,
             'by_type'      => $byType,
             'by_direction' => $byDirection,
-            'data'         => tap($query->latest()->paginate(12), fn($p) => $this->hideOwners($p->getCollection()))->toArray(),
+            'by_publish'   => $byPublish,
+            'data'         => $page->toArray(),
         ]);
     }
 
@@ -175,7 +185,9 @@ class PropertyController extends BaseController
             'propertyType:id,name',
             'city:id,name',
             'neighborhood:id,name',
+            'publications',
         ]), $request)->latest()->get();
+        \App\Support\PublishState::attach($records);
 
         return $this->success($this->hideOwners($records));
     }
@@ -185,11 +197,12 @@ class PropertyController extends BaseController
     {
         $property = Property::with([
             'owner', 'propertyType', 'marketingType', 'usageType',
-            'city', 'neighborhood', 'documents', 'images',
+            'city', 'neighborhood', 'documents', 'images', 'publications',
             'assignedEmployee:id,full_name,phone',
             'createdBy:id,full_name',
         ])->findOrFail($id);
         $this->hideOwners([$property]);
+        \App\Support\PublishState::attach([$property]);
 
         return $this->success($property);
     }
@@ -207,7 +220,7 @@ class PropertyController extends BaseController
             'property_type_id'   => 'required|exists:property_types,id',
             'marketing_type_id'  => 'nullable|exists:marketing_types,id',
             'usage_type_id'      => 'nullable|exists:usage_types,id',
-            'status'             => 'nullable|in:متاح,محجوز,مباع,قيد المراجعة',
+            'status'             => 'nullable|in:متاح,محجوز,مباع',
             'source'             => 'nullable|string',
             // التسعير
             'listed_price'       => 'nullable|numeric|min:0',
@@ -303,6 +316,8 @@ class PropertyController extends BaseController
         $data = $this->fillDefaults($this->resolveArea($data));
         $data['created_by'] = $request->user()->id;
         $property = Property::create($data);
+        // العقار المكتمل بيروح لمراجعة المدير لحاله (اللي مش جاهز بينحفظ كمسودة)
+        app(\App\Services\Publishing\PublicationService::class)->submitForReview($property, $request->user());
         // العقار انضاف من مسودة: المسودة خلصت
         if ($request->filled('draft_id')) \App\Models\PropertyDraft::whereKey($request->integer('draft_id'))->delete();
 
@@ -314,7 +329,7 @@ class PropertyController extends BaseController
             "/properties/{$property->id}"
         );
 
-        return $this->success($property->load(['owner', 'propertyType', 'city']), 'تم إضافة العقار بنجاح', 201);
+        return $this->success($property->load(['owner', 'propertyType', 'city']), 'تم إضافة العقار وإرساله لمراجعة المدير', 201);
     }
 
     // PUT /api/properties/{id}
@@ -351,7 +366,7 @@ class PropertyController extends BaseController
             'ad_license_url'            => 'nullable|url|max:2000',
             'commission_included'       => 'nullable|boolean',
             'price_category'     => ['nullable', \Illuminate\Validation\Rule::in(\App\Support\PriceCategories::labels())],
-            'status'             => 'sometimes|required|in:متاح,محجوز,مباع,قيد المراجعة',
+            'status'             => 'sometimes|required|in:متاح,محجوز,مباع',
         ]);
         $property->update($this->fillDefaults($this->resolveArea($request->except(['property_code', 'created_by']))));
         return $this->success($property->fresh(['owner', 'propertyType', 'city']), 'تم تحديث العقار');
@@ -369,25 +384,16 @@ class PropertyController extends BaseController
         return $this->success(null, 'تم حذف العقار');
     }
 
-    // POST /api/properties/{id}/ready — مدخل البيانات: جاهز للنشر
+    // POST /api/properties/{id}/ready — إرسال العقار لمراجعة المدير (القديم أو المرفوض بعد التعديل)
     public function markReady(Request $request, int $id): JsonResponse
     {
         abort_unless(\Illuminate\Support\Facades\Gate::allows('property.write'), 403, 'ليس لديك صلاحية لتعديل العقارات');
         $property = Property::findOrFail($id);
-        if (!in_array($property->workflow_status, ['draft', 'returned'], true)) {
-            return $this->error('العقار مُرسل للنشر من قبل', 422);
+        if (!app(\App\Services\Publishing\PublicationService::class)->submitForReview($property, $request->user())) {
+            return $this->error('العقار مُرسل للمراجعة أو منشور من قبل', 422);
         }
 
-        Property::whereKey($id)->update([
-            'workflow_status' => 'ready_for_publish', 'return_note' => null,
-            'ready_at' => now(), 'ready_by' => $request->user()->id,
-        ]);
-
-        app(\App\Services\Publishing\PublicationService::class)->notifyPublishers(
-            'عقار جاهز للنشر', "{$property->name} ({$property->property_code})", 'معلومة', "/publishing/{$id}"
-        );
-
-        return $this->success(null, 'تم تحويل العقار لجاهز للنشر');
+        return $this->success(null, 'تم إرسال العقار لمراجعة المدير');
     }
 
     // POST /api/properties/{id}/images

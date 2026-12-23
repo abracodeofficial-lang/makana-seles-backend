@@ -101,6 +101,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\SpecialistScope::class])
         Route::post('settings/regenerate-feed-token',   'regenerateFeedToken');
         Route::post('settings/test-wordpress',          'testWordpress');
         Route::get('properties/{id}',                   'show');
+        Route::post('properties/{id}/approve',          'approve');
         Route::post('properties/{id}/publish',          'publish');
         Route::post('properties/{id}/unpublish',        'unpublish');
         Route::post('properties/{id}/return',           'returnToEntry');

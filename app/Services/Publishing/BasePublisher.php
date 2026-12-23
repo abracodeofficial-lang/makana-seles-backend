@@ -13,6 +13,12 @@ abstract class BasePublisher implements PlatformPublisher
 
     abstract protected function label(): string;
 
+    // تنبيهات للمدير ما بتمنع النشر
+    public function warnings(Property $property): array
+    {
+        return [];
+    }
+
     // النواقص الإلزامية لكل المنصات
     public function validate(Property $property): array
     {

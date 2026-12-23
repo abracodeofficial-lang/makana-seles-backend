@@ -28,9 +28,15 @@ class WordPressPublisher extends BasePublisher
         ]);
     }
 
+    // موقع الشركة: موافقة المدير بتكفي للنشر، والنواقص بتظهرله كتنبيه
+    public function warnings(Property $property): array
+    {
+        return parent::validate($property);
+    }
+
     public function validate(Property $property): array
     {
-        $missing = parent::validate($property);
+        $missing = [];
         $s = $this->settings();
         if (!$s->wordpress_mock && (!$s->wordpress_base_url || !$s->wordpress_username || !$s->wordpress_app_password)) {
             $missing[] = 'إعدادات ربط ووردبريس';

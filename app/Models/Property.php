@@ -11,6 +11,9 @@ class Property extends Model
 
     // فئة السعر — نفس قائمة الفورم
 
+    // نفس الرقم بالواجهة: OPPORTUNITY_RATING بـ PropertiesPage
+    public const OPPORTUNITY_RATING = 4.3;
+
     protected $fillable = [
         'property_code', 'trial_property_code', 'trial_publish_date','name', 'property_type_id', 'marketing_type_id',
         'usage_type_id', 'status', 'is_verified', 'source',
@@ -133,6 +136,8 @@ class Property extends Model
                 $filled = array_filter([$prop->rating_location, $prop->rating_specs, $prop->rating_price], fn($v) => $v !== null);
                 $prop->rating_overall = $filled ? round(array_sum($filled) / count($filled), 1) : null;
             }
+            // تقييم عام 4.3 وأعلى = فرصة دايماً، وتحتها حسب اختيار الموظف
+            if ((float) $prop->rating_overall >= self::OPPORTUNITY_RATING) $prop->is_opportunity = true;
             if ($prop->isDirty('marketing_agreement')) $prop->has_brokerage_contract = $prop->marketing_agreement === 'عقد وساطة';
         });
         static::updated(function (Property $prop) {

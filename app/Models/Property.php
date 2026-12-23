@@ -29,7 +29,7 @@ class Property extends Model
         'photos_url', 'video_url', 'virtual_tour_url', 'photos_count',
         'photo_status', 'design_status', 'video_status', 'marketing_status',
         'assigned_employee_id', 'commission_rate', 'created_by',
-        'ad_license_expiry', 'fal_license_number', 'listing_purpose',
+        'ad_license_expiry', 'fal_license_number', 'listing_purpose', 'location_category',
     ];
 
     protected $casts = [

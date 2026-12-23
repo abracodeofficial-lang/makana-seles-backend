@@ -33,7 +33,7 @@ class Property extends Model
         'assigned_employee_id', 'commission_rate', 'created_by',
         'ad_license_expiry', 'fal_license_number', 'listing_purpose', 'location_category', 'price_category',
         'rating_location', 'rating_specs', 'rating_price',
-        'sign_suitable', 'sign_status', 'published_site', 'published_aqar', 'published_bayut', 'designs_url', 'brochure_url', 'tiktok_url',
+        'is_opportunity', 'sign_suitable', 'sign_status', 'published_site', 'published_aqar', 'published_bayut', 'designs_url', 'brochure_url', 'tiktok_url',
         'marketing_agreement', 'deed_number', 'brokerage_contract_number', 'brokerage_contract_expiry', 'ad_license_url', 'commission_included',
     ];
 
@@ -43,6 +43,7 @@ class Property extends Model
         'brokerage_contract_expiry' => 'date:Y-m-d',
         'commission_included' => 'boolean',
         'sign_suitable'    => 'boolean',
+        'is_opportunity'   => 'boolean',
         'published_site'   => 'boolean',
         'published_aqar'   => 'boolean',
         'published_bayut'  => 'boolean',

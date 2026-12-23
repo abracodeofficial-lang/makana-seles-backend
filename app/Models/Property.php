@@ -33,6 +33,7 @@ class Property extends Model
         'photo_status', 'design_status', 'video_status', 'marketing_status',
         'assigned_employee_id', 'commission_rate', 'created_by',
         'ad_license_expiry', 'fal_license_number', 'listing_purpose', 'location_category', 'price_category',
+        'rating_location', 'rating_specs', 'rating_price',
         'marketing_agreement', 'deed_number', 'brokerage_contract_number', 'brokerage_contract_expiry', 'ad_license_url', 'commission_included',
     ];
 
@@ -41,6 +42,10 @@ class Property extends Model
         'ad_license_expiry' => 'date:Y-m-d',
         'brokerage_contract_expiry' => 'date:Y-m-d',
         'commission_included' => 'boolean',
+        'rating_location'  => 'decimal:1',
+        'rating_specs'     => 'decimal:1',
+        'rating_price'     => 'decimal:1',
+        'rating_overall'   => 'decimal:1',
         'ready_at'         => 'datetime',
         'has_brokerage_contract' => 'boolean',
         'is_furnished'     => 'boolean',
@@ -116,6 +121,11 @@ class Property extends Model
     {
         // عقد الوساطة (نعم/لا) بيتبع نوع التسويق
         static::saving(function (Property $prop) {
+            // التقييم العام = معدّل التقييمات المعبّاية
+            if ($prop->isDirty(['rating_location', 'rating_specs', 'rating_price'])) {
+                $filled = array_filter([$prop->rating_location, $prop->rating_specs, $prop->rating_price], fn($v) => $v !== null);
+                $prop->rating_overall = $filled ? round(array_sum($filled) / count($filled), 1) : null;
+            }
             if ($prop->isDirty('marketing_agreement')) $prop->has_brokerage_contract = $prop->marketing_agreement === 'عقد وساطة';
         });
         static::updated(function (Property $prop) {

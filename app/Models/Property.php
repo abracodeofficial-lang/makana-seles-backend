@@ -121,6 +121,8 @@ class Property extends Model
     {
         // عقد الوساطة (نعم/لا) بيتبع نوع التسويق
         static::saving(function (Property $prop) {
+            // الغرض انشال من الفورم: كل العقارات للبيع إلا اللي محدد عليه إيجار من قبل
+            if (!$prop->listing_purpose) $prop->listing_purpose = 'بيع';
             // التقييم العام = معدّل التقييمات المعبّاية
             if ($prop->isDirty(['rating_location', 'rating_specs', 'rating_price'])) {
                 $filled = array_filter([$prop->rating_location, $prop->rating_specs, $prop->rating_price], fn($v) => $v !== null);

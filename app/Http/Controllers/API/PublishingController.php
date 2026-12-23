@@ -145,7 +145,7 @@ class PublishingController extends BaseController
         Property::whereKey($id)->update(['workflow_status' => 'returned', 'return_note' => $data['note']]);
 
         foreach (array_unique(array_filter([$property->created_by, $property->ready_by])) as $employeeId) {
-            \App\Models\NotificationLog::send($employeeId, 'عقار رجع للتعديل', "{$property->name}: {$data['note']}", 'تحذير', "/properties?open={$id}");
+            \App\Models\NotificationLog::send($employeeId, 'عقار رجع للتعديل', "{$property->name} ({$property->property_code}): {$data['note']}", 'تحذير', "/properties?open={$id}");
         }
 
         return $this->success(null, 'تم إرجاع العقار لمدخل البيانات');

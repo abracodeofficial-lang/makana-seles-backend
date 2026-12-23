@@ -33,11 +33,14 @@ class Property extends Model
         'photo_status', 'design_status', 'video_status', 'marketing_status',
         'assigned_employee_id', 'commission_rate', 'created_by',
         'ad_license_expiry', 'fal_license_number', 'listing_purpose', 'location_category', 'price_category',
+        'marketing_agreement', 'deed_number', 'brokerage_contract_number', 'brokerage_contract_expiry', 'ad_license_url', 'commission_included',
     ];
 
     protected $casts = [
         'is_verified'      => 'boolean',
         'ad_license_expiry' => 'date:Y-m-d',
+        'brokerage_contract_expiry' => 'date:Y-m-d',
+        'commission_included' => 'boolean',
         'ready_at'         => 'datetime',
         'has_brokerage_contract' => 'boolean',
         'is_furnished'     => 'boolean',
@@ -111,6 +114,10 @@ class Property extends Model
 
     protected static function booted(): void
     {
+        // عقد الوساطة (نعم/لا) بيتبع نوع التسويق
+        static::saving(function (Property $prop) {
+            if ($prop->isDirty('marketing_agreement')) $prop->has_brokerage_contract = $prop->marketing_agreement === 'عقد وساطة';
+        });
         static::updated(function (Property $prop) {
             app(\App\Services\Publishing\PublicationService::class)->propertyChanged($prop);
         });

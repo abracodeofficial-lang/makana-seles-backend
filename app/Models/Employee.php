@@ -38,6 +38,7 @@ class Employee extends Authenticatable
     protected $casts = [
         'hire_date'    => 'date',
         'is_specialist' => 'boolean',
+        'is_owners_operation' => 'boolean',
         'basic_salary' => 'decimal:2',
         'housing_allowance'   => 'decimal:2',
         'transport_allowance' => 'decimal:2',
@@ -232,6 +233,18 @@ class Employee extends Authenticatable
             else $parts[] = $w;
         }
         return count($parts) > 2 ? $parts[0] . ' ' . end($parts) : implode(' ', $parts);
+    }
+
+    // المدير بلوحة الملاك: بيشوف كل الملاك وبيحدد فريق أوبريشن الملاك
+    public function managesOwnersBoard(): bool
+    {
+        return $this->isAdmin() || ($this->hasPermission('leads', 'approve') && $this->hasPermission('owners', 'view'));
+    }
+
+    // لوحتي (الملاك): لفريق أوبريشن الملاك والمدير بس — مش لأوبريشن المهتمين
+    public function canSeeOwnersBoard(): bool
+    {
+        return (bool) $this->is_owners_operation || $this->managesOwnersBoard();
     }
 
     // تعديل بيانات العقار (إضافة/تعديل/حذف/صور/ملفات) للي عنده صلاحية تعديل العقارات بس

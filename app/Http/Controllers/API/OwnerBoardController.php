@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\API;
 
-use App\Models\{Employee, NotificationLog, OperationPropertyTypeAssignment, Owner, OwnerUpdate, Property};
+use App\Models\{Employee, NotificationLog, Owner, OwnerUpdate, Property};
 use App\Support\{PriceCategories, PublishState};
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,7 +13,44 @@ class OwnerBoardController extends BaseController
 {
     private function isManager(Employee $user): bool
     {
-        return $user->isAdmin() || ($user->hasPermission('leads', 'approve') && $user->hasPermission('owners', 'view'));
+        return $user->managesOwnersBoard();
+    }
+
+    // فريق أوبريشن الملاك — منفصل عن أوبريشن المهتمين
+    private function members()
+    {
+        return Employee::active()->where('is_owners_operation', true)->orderBy('full_name')->get(['id', 'full_name']);
+    }
+
+    // GET /api/owner-board/team — لفلتر وقوائم صفحة الملاك واللوحة
+    public function team(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->canSeeOwners() || $request->user()->canSeeOwnersBoard(), 403);
+        $data = ['members' => $this->members()];
+        if ($this->isManager($request->user())) {
+            $data['candidates'] = Employee::active()->where('is_owners_operation', false)->orderBy('full_name')->get(['id', 'full_name', 'job_title']);
+        }
+        return $this->success($data);
+    }
+
+    // POST /api/owner-board/team { employee_id }
+    public function addMember(Request $request): JsonResponse
+    {
+        abort_unless($this->isManager($request->user()), 403, 'الفريق بيحدده المدير بس');
+        $request->validate(['employee_id' => 'required|integer'], ['employee_id.required' => 'اختار الموظف']);
+        $e = Employee::active()->findOrFail($request->employee_id);
+        $e->forceFill(['is_owners_operation' => true])->save();
+        return $this->success(null, "انضاف {$e->short_name} لأوبريشن الملاك");
+    }
+
+    // DELETE /api/owner-board/team/{id} — ملاكه بيضلوا محددين إله لحد ما ينتقلوا لغيره
+    public function removeMember(Request $request, int $id): JsonResponse
+    {
+        abort_unless($this->isManager($request->user()), 403, 'الفريق بيحدده المدير بس');
+        $e = Employee::findOrFail($id);
+        $e->forceFill(['is_owners_operation' => false])->save();
+        $left = Owner::where('sales_employee_owners_id', $id)->count();
+        return $this->success(['owners' => $left], "انشال {$e->short_name} من أوبريشن الملاك" . ($left ? " — لسا {$left} مالك باسمه، حددلهم موظف تاني" : ''));
     }
 
     private function findOwner(Request $request, int $id): Owner
@@ -57,7 +94,9 @@ class OwnerBoardController extends BaseController
         $who     = $manager ? $request->query('employee_id') : $request->user()->id;
 
         $owners = Owner::query()
-            ->when($who === 'none', fn($q) => $q->whereNull('sales_employee_owners_id'))
+            // بدون موظف = فاضي أو محدد لحدا مش من أوبريشن الملاك
+            ->when($who === 'none', fn($q) => $q->where(fn($w) => $w->whereNull('sales_employee_owners_id')
+                ->orWhereNotIn('sales_employee_owners_id', $this->members()->pluck('id'))))
             ->when($who && $who !== 'none', fn($q) => $q->where('sales_employee_owners_id', $who))
             ->with(['salesEmployeeOwners:id,full_name',
                 'properties' => fn($q) => $q->select(self::PROPERTY_COLUMNS)->with('propertyType:id,name')])
@@ -86,12 +125,7 @@ class OwnerBoardController extends BaseController
             ];
         });
 
-        $employees = [];
-        if ($manager) {
-            $ids = OperationPropertyTypeAssignment::pluck('employee_id')
-                ->merge(Owner::whereNotNull('sales_employee_owners_id')->distinct()->pluck('sales_employee_owners_id'))->unique();
-            $employees = Employee::whereIn('id', $ids)->orderBy('full_name')->get(['id', 'full_name']);
-        }
+        $employees = $manager ? $this->members() : [];
 
         return response()->json([
             'status'     => true,
@@ -147,8 +181,8 @@ class OwnerBoardController extends BaseController
         $data = $request->validate([
             'owner_ids'   => 'required|array|min:1|max:5000',
             'owner_ids.*' => 'integer',
-            'employee_id' => ['required', \Illuminate\Validation\Rule::exists('employees', 'id')->whereNull('deleted_at')],
-        ], ['owner_ids.required' => 'ما في ملاك محددين', 'employee_id.required' => 'اختار الموظف']);
+            'employee_id' => ['required', \Illuminate\Validation\Rule::exists('employees', 'id')->whereNull('deleted_at')->where('is_owners_operation', 1)],
+        ], ['owner_ids.required' => 'ما في ملاك محددين', 'employee_id.required' => 'اختار الموظف', 'employee_id.exists' => 'الموظف مش من أوبريشن الملاك']);
         $to = (int) $data['employee_id'];
 
         // موديل موديل حتى التغيير يتسجل بسجل العمليات

@@ -94,9 +94,12 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\SpecialistScope::class])
     });
 
     // لوحتي (الملاك) — لموظف الأوبريشن
+    Route::get('owner-board/team', [\App\Http\Controllers\API\OwnerBoardController::class, 'team']);
     Route::prefix('owner-board')->middleware('can:owners_board.view')->controller(\App\Http\Controllers\API\OwnerBoardController::class)->group(function () {
         Route::get('/',              'index');
         Route::post('assign',        'assign')->middleware('can:owners.edit');
+        Route::post('team',          'addMember');
+        Route::delete('team/{id}',   'removeMember')->whereNumber('id');
         Route::get('{id}',           'show')->whereNumber('id');
         Route::post('{id}/updates',  'addUpdate')->whereNumber('id');
     });

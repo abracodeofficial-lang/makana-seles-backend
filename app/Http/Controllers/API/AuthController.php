@@ -35,7 +35,7 @@ class AuthController extends BaseController
         $token = $employee->createToken('api-token')->plainTextToken;
 
         // جلب صلاحيات الموظف
-        $permissions = $this->getPermissions($employee);
+        $permissions = $this->withOwnersBoard($employee, $this->getPermissions($employee));
 
         return $this->success([
             'token'       => $token,
@@ -182,7 +182,7 @@ class AuthController extends BaseController
     public function me(Request $request): JsonResponse
     {
         $employee = $request->user()->load(['department', 'shift']);
-        $permissions = $this->getPermissions($employee);
+        $permissions = $this->withOwnersBoard($employee, $this->getPermissions($employee));
 
         return $this->success([
             'employee'    => $employee,
@@ -250,5 +250,12 @@ class AuthController extends BaseController
 
             return [$key => $base];
         })->toArray();
+    }
+
+    // لوحتي (الملاك) مش صلاحية مجموعة: بتظهر لفريق أوبريشن الملاك والمدير
+    private function withOwnersBoard(Employee $employee, $permissions): array
+    {
+        $can = $employee->canSeeOwnersBoard();
+        return collect($permissions)->put('owners_board', array_fill_keys(['view', 'add', 'edit', 'delete', 'export', 'approve'], $can))->all();
     }
 }

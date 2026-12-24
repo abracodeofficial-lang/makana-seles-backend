@@ -93,6 +93,14 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\SpecialistScope::class])
         Route::get('{id}/properties',  [OwnerController::class, 'properties'])->middleware('can:owners.view');
     });
 
+    // لوحتي (الملاك) — لموظف الأوبريشن
+    Route::prefix('owner-board')->middleware('can:owners_board.view')->controller(\App\Http\Controllers\API\OwnerBoardController::class)->group(function () {
+        Route::get('/',              'index');
+        Route::post('assign',        'assign')->middleware('can:owners.edit');
+        Route::get('{id}',           'show')->whereNumber('id');
+        Route::post('{id}/updates',  'addUpdate')->whereNumber('id');
+    });
+
     // موديول النشر (الفحص بالـ Gates بالكنترولر)
     Route::prefix('publishing')->controller(\App\Http\Controllers\API\PublishingController::class)->group(function () {
         Route::get('/',                                 'index');

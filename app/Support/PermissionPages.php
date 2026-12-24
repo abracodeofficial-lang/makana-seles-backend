@@ -15,6 +15,7 @@ class PermissionPages
             'owners'         => 'الملاك',
             'leads'          => 'المهتمون',
             'my_board'       => 'لوحتي',
+            'owners_board'   => 'لوحتي (الملاك)',
             'employees'      => 'الموظفون',
             'attendance'     => 'الحضور والانصراف',
             'leave_requests' => 'الإجازات',

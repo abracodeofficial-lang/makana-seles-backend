@@ -25,10 +25,12 @@ class Owner extends Model
     protected $casts = [
         'price_update_date'  => 'date',
         'agreement_end_date' => 'date',
+        'follow_up_date'     => 'date:Y-m-d',
     ];
 
     public function city(): BelongsTo                { return $this->belongsTo(City::class)->withTrashed(); }
     public function properties(): HasMany             { return $this->hasMany(Property::class); }
+    public function updates(): HasMany                { return $this->hasMany(OwnerUpdate::class)->latest('id'); }
     public function salesEmployeeOwners(): BelongsTo  { return $this->belongsTo(Employee::class, 'sales_employee_owners_id'); }
     public function salesEmployeeLeads(): BelongsTo   { return $this->belongsTo(Employee::class, 'sales_employee_leads_id'); }
     public function createdBy(): BelongsTo            { return $this->belongsTo(Employee::class, 'created_by'); }

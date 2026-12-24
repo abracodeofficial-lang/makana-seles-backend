@@ -13,7 +13,7 @@ class AuditTrail
 {
     // اسم كل نوع بالعربي — للعرض والفلترة
     public const TYPES = [
-        'Property' => 'عقار', 'PropertyDocument' => 'مستند عقار', 'Owner' => 'مالك', 'Lead' => 'مهتم', 'Visit' => 'زيارة',
+        'Property' => 'عقار', 'PropertyDocument' => 'مستند عقار', 'Owner' => 'مالك', 'OwnerUpdate' => 'متابعة مالك', 'Lead' => 'مهتم', 'Visit' => 'زيارة',
         'Employee' => 'موظف', 'EmployeeDocument' => 'مستند موظف', 'SalaryHistory' => 'تعديل راتب',
         'Attendance' => 'حضور', 'AttendanceSetting' => 'إعدادات الحضور', 'AutoLeave' => 'إجازة تلقائية',
         'LeaveRequest' => 'طلب إجازة', 'LeaveBalance' => 'رصيد إجازة', 'PermissionRequest' => 'طلب إذن',
@@ -48,7 +48,7 @@ class AuditTrail
         'postal_code' => 'الرمز البريدي', 'has_brokerage_contract' => 'عقد وساطة', 'license_number' => 'رقم الترخيص', 'plan_number' => 'رقم المخطط',
         'plot_number' => 'رقم القطعة', 'direction' => 'الاتجاه', 'facade' => 'الواجهة', 'owner_id' => 'المالك', 'features' => 'الميزات', 'components' => 'المكونات',
         'owner_code' => 'كود المالك', 'exclusive_status' => 'الحصرية', 'brokerage_status' => 'الوساطة', 'auction_status' => 'المزاد',
-        'sales_employee_owners_id' => 'مبيعات الملاك', 'sales_employee_leads_id' => 'مبيعات المهتمين',
+        'sales_employee_owners_id' => 'أوبريشن المالك', 'channel' => 'قناة التواصل', 'body' => 'التحديث', 'next_follow_up_date' => 'المتابعة الجاية', 'sales_employee_leads_id' => 'مبيعات المهتمين',
         'lead_code' => 'كود المهتم', 'applicant_type' => 'صفة المتقدم', 'budget' => 'الميزانية', 'offered_price' => 'السعر المعروض', 'price_category' => 'فئة السعر',
         'classification' => 'التصنيف', 'seriousness_level' => 'نسبة الجدية', 'purchase_goal' => 'هدف الشراء', 'payment_method_id' => 'طريقة الدفع',
         'operation_employee_id' => 'موظف الأوبريشن', 'broker_employee_id' => 'الأخصائي', 'operation_status' => 'حالة الأوبريشن', 'specialist_stage' => 'مرحلة الأخصائي',

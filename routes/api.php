@@ -188,6 +188,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\SpecialistScope::class])
         Route::patch('{id}/operation-employee', 'operationEmployee');
         Route::patch('{id}/status',             'status');
         Route::patch('{id}/property-status',    'propertyStatus');
+        Route::get('{id}/property',             'propertyDetails')->whereNumber('id');
         Route::delete('{id}',                   'destroy');
     });
     Route::put('lead-request-updates/{id}', [\App\Http\Controllers\API\LeadRequestController::class, 'editUpdate']);

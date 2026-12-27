@@ -13,13 +13,17 @@ class SpecialistScope
     private const HIDDEN = ['operation_employee', 'operation_employee_id', 'operation_status', 'handover_employee', 'handed_over_by',
         'created_by', 'update_notes', 'by_operation'];
 
+    // أي عقار جوا طلب أو زيارة بيوصله بهالحقول بس — بدون المالك والعمولة والصك وباقي الأقسام
+    private const PROPERTY_KEYS = ['id', 'property_code', 'trial_property_code', 'name', 'property_type_id', 'city_id', 'neighborhood_id',
+        'listed_price', 'status', 'property_type', 'city', 'neighborhood'];
+
     public function handle(Request $request, Closure $next)
     {
         $user = $request->user();
         if (!$user || !$user->isLimitedSpecialist()) return $next($request);
 
         $path = preg_replace('#^api/#', '', $request->path());
-        $covered = (bool) preg_match('#^(leads|lead-requests|lead-request-updates|visits|team-dashboard|team-roles)(/|$)|(^|/)operation-assignments(/|$)#', $path);
+        $covered = (bool) preg_match('#^(leads|lead-requests|lead-request-updates|visits|team-dashboard|team-roles|properties|property-drafts|owners|publishing)(/|$)|(^|/)operation-assignments(/|$)#', $path);
         if (!$covered) return $next($request);
 
         abort_unless($this->allowed($request->method(), $path, $user), 403, 'صلاحيتك للتحديث وحالة الطلب على عملائك بس');
@@ -44,6 +48,7 @@ class SpecialistScope
             $method === 'GET' && in_array($path, ['lead-requests/board', 'lead-requests/clients', 'lead-requests/visits', 'team-roles'], true) => true,
             $method === 'GET' && $path === "team-dashboard/employee/{$user->id}" => true,
             $method === 'GET' && preg_match('#^leads/(\d+)$#', $path, $m) === 1 => $mine()->where('lead_id', $m[1])->exists(),
+            $method === 'GET' && preg_match('#^lead-requests/(\d+)/property$#', $path, $m) === 1 => $mine()->whereKey($m[1])->exists(),
             $method === 'POST' && preg_match('#^lead-requests/(\d+)/updates$#', $path, $m) === 1 => $mine()->whereKey($m[1])->exists(),
             $method === 'PATCH' && preg_match('#^lead-requests/(\d+)/(stage|status|property-status)$#', $path, $m) === 1 => $mine()->whereKey($m[1])->exists(),
             $method === 'PATCH' && preg_match('#^lead-requests/visits/\d+$#', $path) === 1 => true, // الكنترولر بيتأكد إنها زيارته
@@ -69,6 +74,10 @@ class SpecialistScope
         if (isset($v['editor']['id']) && !in_array((int) $v['editor']['id'], $authors, true)) $v['editor'] = null;
         if (isset($v['assigned_employee']['id']) && (int) $v['assigned_employee']['id'] !== (int) $user->id) $v['assigned_employee'] = null;
         if (isset($v['operation']) && is_string($v['operation'])) $v['operation'] = null;
+
+        $only = fn($p) => is_array($p) ? array_intersect_key($p, array_flip(self::PROPERTY_KEYS)) : $p;
+        if (isset($v['property'])) $v['property'] = $only($v['property']);
+        if (isset($v['properties']) && is_array($v['properties'])) $v['properties'] = array_map($only, $v['properties']);
 
         foreach ($v as $k => $x) {
             if (is_string($k) && in_array($k, self::HIDDEN, true)) unset($v[$k]);

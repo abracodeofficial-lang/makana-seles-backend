@@ -547,6 +547,30 @@ class LeadRequestController extends BaseController
         return $this->success(['moved' => $moved, 'total' => $total], "انتقل {$total} طلب من {$fromName} إلى {$toName}");
     }
 
+    // قسمين بس من العقار: "معلومات العقار" و"التفاصيل". أي حقل تاني (المالك، العمولة، الصك، التراخيص، التقييم، التسويق) ممنوع ينضاف هون
+    public const PROPERTY_DETAIL_FIELDS = [
+        'id', 'property_code', 'name', 'total_area', 'total_area_text', 'trial_property_code', 'price_category', 'location_category',
+        'plot_number', 'plan_number', 'map_url', 'net_price', 'listed_price', 'trial_publish_date', 'status',
+        'rooms_count', 'bathrooms_count', 'halls_count', 'floors_count', 'building_age', 'parking', 'is_furnished', 'has_pool', 'has_garden',
+        'has_elevator', 'rental_status', 'annual_income', 'street_width', 'direction', 'facade', 'latitude', 'longitude', 'description',
+    ];
+
+    // GET /api/lead-requests/{id}/property — تفاصيل عقار الطلب (الأخصائي: طلباته بس، بيتأكد منها SpecialistScope)
+    public function propertyDetails(Request $request, int $id): JsonResponse
+    {
+        $u = $request->user();
+        abort_unless($u->isLimitedSpecialist() || \Illuminate\Support\Facades\Gate::allows('property.view'), 403, 'ليس لديك صلاحية لعرض العقار');
+        $p = LeadRequest::findOrFail($id)->property()->first();
+        if (!$p) return $this->error('الطلب مش مربوط بعقار', 404);
+
+        $p->load(['propertyType:id,name', 'marketingType:id,name', 'usageType:id,name', 'city:id,name', 'neighborhood:id,name']);
+        $named = fn($m) => $m ? ['name' => $m->name] : null;
+        return $this->success($p->only(self::PROPERTY_DETAIL_FIELDS) + [
+            'property_type' => $named($p->propertyType), 'marketing_type' => $named($p->marketingType), 'usage_type' => $named($p->usageType),
+            'city' => $named($p->city), 'neighborhood' => $named($p->neighborhood),
+        ]);
+    }
+
     // PATCH /api/lead-requests/{id}/property-status — حالة العقار من شاشة الطلب (الأخصائي المسؤول أو اللي بيعدّل العقارات)
     public function propertyStatus(Request $request, int $id): JsonResponse
     {

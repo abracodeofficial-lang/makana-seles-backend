@@ -38,7 +38,7 @@ class Property extends Model
         'rating_location', 'rating_specs', 'rating_price',
         'is_opportunity', 'sign_suitable', 'sign_status', 'published_site', 'published_aqar', 'published_bayut', 'designs_url', 'brochure_url', 'tiktok_url',
         'marketing_agreement', 'deed_number', 'brokerage_contract_number', 'brokerage_contract_expiry', 'ad_license_url', 'commission_included',
-        'commission_amount', 'price_update_date',
+        'commission_amount', 'price_update_date', 'has_deal_90d', 'licenses_90d',
     ];
 
     protected $casts = [
@@ -47,6 +47,8 @@ class Property extends Model
         'brokerage_contract_expiry' => 'date:Y-m-d',
         'commission_included' => 'boolean',
         'commission_amount' => 'decimal:2',
+        'has_deal_90d'     => 'boolean',
+        'licenses_90d'     => 'integer',
         'price_update_date' => 'date:Y-m-d',
         'sign_suitable'    => 'boolean',
         'is_opportunity'   => 'boolean',

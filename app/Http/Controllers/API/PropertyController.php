@@ -268,6 +268,8 @@ class PropertyController extends BaseController
             'commission_included'       => 'nullable|boolean',
             'commission_amount'         => 'nullable|numeric|min:0|max:9999999999',
             'price_update_date'         => 'nullable|date',
+            'has_deal_90d'              => 'nullable|boolean',
+            'licenses_90d'              => 'nullable|integer|between:0,3',
             'price_category'     => ['nullable', \Illuminate\Validation\Rule::in(\App\Support\PriceCategories::labels())],
             'plan_number'        => 'nullable|string|max:50',
             'plot_number'        => 'nullable|string|max:50',
@@ -382,6 +384,8 @@ class PropertyController extends BaseController
             'commission_included'       => 'nullable|boolean',
             'commission_amount'         => 'nullable|numeric|min:0|max:9999999999',
             'price_update_date'         => 'nullable|date',
+            'has_deal_90d'              => 'nullable|boolean',
+            'licenses_90d'              => 'nullable|integer|between:0,3',
             'price_category'     => ['nullable', \Illuminate\Validation\Rule::in(\App\Support\PriceCategories::labels())],
             'status'             => 'sometimes|required|in:متاح,محجوز,مباع',
         ]);

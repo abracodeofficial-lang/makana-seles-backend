@@ -2,7 +2,8 @@
 
 namespace App\Http\Controllers\API;
 
-use App\Models\{Visit, Lead, NotificationLog};
+use App\Models\{Visit, Lead, NotificationLog, Property};
+use App\Services\LeadRequestService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -46,28 +47,34 @@ class VisitController extends BaseController
         $data = $request->validate([
             'lead_id'              => 'required|exists:leads,id',
             'name'                 => 'required|string|max:255',
-            'property_id'          => 'nullable|exists:properties,id',
-            'location'             => 'required|string',
+            'property_id'          => 'required_without:location|nullable|exists:properties,id',
+            'location'             => 'nullable|string|max:255',
             'detailed_address'     => 'nullable|string',
             'visit_date'           => 'required|date|after_or_equal:today',
-            'visit_time'           => 'required|date_format:H:i',
+            'visit_time'           => 'nullable|date_format:H:i',
             'assigned_employee_id' => 'nullable|exists:employees,id',
             'notes'                => 'nullable|string',
         ], [
             'name.required'             => 'اكتب اسم العميل قبل حجز الزيارة',
-            'location.required'         => 'اكتب العقار أو الموقع',
+            'property_id.required_without' => 'الطلب مش مربوط بعقار، اربطه بعقار أول',
             'visit_date.required'       => 'حدد التاريخ المتوقع للزيارة',
             'visit_date.after_or_equal' => 'تاريخ الزيارة لازم يكون اليوم أو بعده',
-            'visit_time.required'       => 'حدد وقت الزيارة',
         ]);
 
         $name = trim($data['name']);
         unset($data['name']);
+        $property = !empty($data['property_id']) ? Property::find($data['property_id']) : null;
+        $code = $property ? ($property->trial_property_code ?: $property->property_code) : null;
+        if ($property && empty($data['location'])) $data['location'] = "{$property->name} — {$code}";
         $visit = Visit::create($data);
 
         // مهتم بدون اسم: الاسم اللي انكتب بالحجز بينحفظ بملفه، والاسم الموجود ما بيتغير
         $lead = Lead::find($data['lead_id']);
         if (blank($lead->name)) $lead->update(['name' => $name]);
+
+        // الحجز بيبين بسجل الطلب المشترك بين الأوبريشن والأخصائي
+        $req = $property ? $lead->requests()->where('property_id', $property->id)->first() : null;
+        if ($req) LeadRequestService::log($req, "حجز زيارة للعقار {$code} بتاريخ {$visit->visit_date->toDateString()}");
 
         Lead::where('id', $data['lead_id'])->update([
             'visit_date'        => $data['visit_date'],
@@ -79,7 +86,7 @@ class VisitController extends BaseController
             NotificationLog::send(
                 $data['assigned_employee_id'],
                 'موعد زيارة جديد',
-                "لديك موعد زيارة بتاريخ {$data['visit_date']} الساعة {$data['visit_time']}",
+                "لديك موعد زيارة بتاريخ {$data['visit_date']}" . (!empty($data['visit_time']) ? " الساعة {$data['visit_time']}" : ''),
                 'تحذير',
                 "/my-requests"
             );

@@ -571,24 +571,6 @@ class LeadRequestController extends BaseController
         ]);
     }
 
-    // PATCH /api/lead-requests/{id}/property-status — حالة العقار من شاشة الطلب (الأخصائي المسؤول أو اللي بيعدّل العقارات)
-    public function propertyStatus(Request $request, int $id): JsonResponse
-    {
-        $r = LeadRequest::with('property')->findOrFail($id);
-        $data = $request->validate(['status' => 'required|in:متاح,محجوز,مباع']);
-        $u = $request->user();
-        if ((int) $r->broker_employee_id !== (int) $u->id && !$u->canWriteProperties()) return $this->error('العقار مش لطلب عندك', 403);
-        if (!$r->property) return $this->error('الطلب مش مربوط بعقار', 422);
-        if ($r->property->status === $data['status']) return $this->error('العقار أصلاً ' . $data['status'], 422);
-
-        DB::transaction(function () use ($r, $data) {
-            $old = $r->property->status;
-            $r->property->update(['status' => $data['status']]);
-            Svc::log($r, "حالة العقار: {$old} ← {$data['status']}");
-        });
-        return $this->done($r, 'تم تحديث حالة العقار');
-    }
-
     // PATCH /api/lead-requests/{id}/status — إغلاق / إعادة فتح الطلب
     public function status(Request $request, int $id): JsonResponse
     {

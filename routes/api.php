@@ -139,6 +139,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\SpecialistScope::class])
         Route::get('export',                        [PropertyController::class, 'export'])->middleware('can:property.view');
         Route::get('{id}',                          [PropertyController::class, 'show'])->middleware('can:property.view');
         Route::put('{id}',                          [PropertyController::class, 'update']);
+        Route::patch('{id}/status',                 [PropertyController::class, 'changeStatus'])->middleware('can:property.status');
         Route::delete('{id}',                       [PropertyController::class, 'destroy']);
         Route::post('{id}/documents',               [PropertyController::class, 'uploadDocument']);
         Route::get('{id}/documents/{docId}/file',   [PropertyController::class, 'documentFile'])->middleware('can:property.view');
@@ -187,7 +188,6 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\SpecialistScope::class])
         Route::patch('{id}/operation-status',   'operationStatus');
         Route::patch('{id}/operation-employee', 'operationEmployee');
         Route::patch('{id}/status',             'status');
-        Route::patch('{id}/property-status',    'propertyStatus');
         Route::get('{id}/property',             'propertyDetails')->whereNumber('id');
         Route::delete('{id}',                   'destroy');
     });

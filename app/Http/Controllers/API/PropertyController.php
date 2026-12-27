@@ -211,6 +211,8 @@ class PropertyController extends BaseController
     public function store(Request $request): JsonResponse
     {
         abort_unless(\Illuminate\Support\Facades\Gate::allows('property.write'), 403, 'ليس لديك صلاحية لتعديل العقارات');
+        // عقار جديد من حدا مش من فريق الملاك بيبدأ متاح
+        if (!$request->user()->canChangePropertyStatus()) $request->merge(['status' => 'متاح']);
         $this->requireBasicInfo($request);
         $data = $request->validate([
             // المعلومات الأساسية
@@ -332,11 +334,22 @@ class PropertyController extends BaseController
         return $this->success($property->load(['owner', 'propertyType', 'city']), 'تم إضافة العقار وإرساله لمراجعة المدير', 201);
     }
 
+    // PATCH /api/properties/{id}/status — فريق أوبريشن الملاك والأدمن بس
+    public function changeStatus(Request $request, int $id): JsonResponse
+    {
+        $data = $request->validate(['status' => 'required|in:متاح,محجوز,مباع']);
+        Property::findOrFail($id)->update($data);
+        return $this->success($data, 'تم تحديث حالة العقار');
+    }
+
     // PUT /api/properties/{id}
     public function update(Request $request, int $id): JsonResponse
     {
         abort_unless(\Illuminate\Support\Facades\Gate::allows('property.write'), 403, 'ليس لديك صلاحية لتعديل العقارات');
         $property = Property::findOrFail($id);
+        // باقي الحقول بتنحفظ، والحالة بتضل زي ما هي للي مش من فريق الملاك
+        $canStatus = $request->user()->canChangePropertyStatus();
+        abort_if(!$canStatus && array_keys($request->all()) === ['status'], 403, 'حالة العقار بيغيرها فريق الملاك بس');
         $this->requireBasicInfo($request, true);
         $request->validate([
             'direction'          => ['nullable', \Illuminate\Validation\Rule::in(\App\Support\Directions::ALLOWED)],
@@ -368,7 +381,7 @@ class PropertyController extends BaseController
             'price_category'     => ['nullable', \Illuminate\Validation\Rule::in(\App\Support\PriceCategories::labels())],
             'status'             => 'sometimes|required|in:متاح,محجوز,مباع',
         ]);
-        $property->update($this->fillDefaults($this->resolveArea($request->except(['property_code', 'created_by']))));
+        $property->update($this->fillDefaults($this->resolveArea($request->except(array_merge(['property_code', 'created_by'], $canStatus ? [] : ['status'])))));
         return $this->success($property->fresh(['owner', 'propertyType', 'city']), 'تم تحديث العقار');
     }
 

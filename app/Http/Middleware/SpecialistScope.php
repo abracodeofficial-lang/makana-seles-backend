@@ -50,7 +50,7 @@ class SpecialistScope
             $method === 'GET' && preg_match('#^leads/(\d+)$#', $path, $m) === 1 => $mine()->where('lead_id', $m[1])->exists(),
             $method === 'GET' && preg_match('#^lead-requests/(\d+)/property$#', $path, $m) === 1 => $mine()->whereKey($m[1])->exists(),
             $method === 'POST' && preg_match('#^lead-requests/(\d+)/updates$#', $path, $m) === 1 => $mine()->whereKey($m[1])->exists(),
-            $method === 'PATCH' && preg_match('#^lead-requests/(\d+)/(stage|status|property-status)$#', $path, $m) === 1 => $mine()->whereKey($m[1])->exists(),
+            $method === 'PATCH' && preg_match('#^lead-requests/(\d+)/(stage|status)$#', $path, $m) === 1 => $mine()->whereKey($m[1])->exists(),
             $method === 'PATCH' && preg_match('#^lead-requests/visits/\d+$#', $path) === 1 => true, // الكنترولر بيتأكد إنها زيارته
             $method === 'PUT' && preg_match('#^lead-request-updates/(\d+)$#', $path, $m) === 1 =>
                 LeadRequestUpdate::whereKey($m[1])->where('employee_id', $user->id)->whereIn('lead_request_id', $mine()->select('id'))->exists(),

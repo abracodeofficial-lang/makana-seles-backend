@@ -256,6 +256,9 @@ class AuthController extends BaseController
     private function withOwnersBoard(Employee $employee, $permissions): array
     {
         $can = $employee->canSeeOwnersBoard();
-        return collect($permissions)->put('owners_board', array_fill_keys(['view', 'add', 'edit', 'delete', 'export', 'approve'], $can))->all();
+        return collect($permissions)
+            ->put('owners_board', array_fill_keys(['view', 'add', 'edit', 'delete', 'export', 'approve'], $can))
+            ->put('property_status', ['view' => true, 'edit' => $employee->canChangePropertyStatus()]) // حالة العقار
+            ->all();
     }
 }

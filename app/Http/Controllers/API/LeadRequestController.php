@@ -123,18 +123,18 @@ class LeadRequestController extends BaseController
                     'visit_time'        => $v->visit_time?->format('H:i'),
                     'assigned_employee' => $v->assignedEmployee,
                     'status'            => $v->status,
-                    // متأخرة: عدّى موعدها ولسا ما انكتب عليها تمت أو ملغية
-                    'state'             => in_array($v->status, ['تمت', 'ملغية'], true) ? $v->status
+                    // متأخرة: عدّى موعدها ولسا ما تحدد إذا تمت أو لا
+                    'state'             => in_array($v->status, Visit::CLOSED, true) ? $v->status
                         : ($d === $today ? 'اليوم' : ($d < $today ? 'متأخرة' : 'قادمة')),
                 ];
             });
         return response()->json(['status' => true, 'role' => $role, 'data' => $rows]);
     }
 
-    // PATCH /api/lead-requests/visits/{id} — شو صار بالزيارة
+    // PATCH /api/lead-requests/visits/{id} — { status } تأكيد/تمت/لم تتم/إلغاء، أو { sent: booking } انبعت الحجز للعميل
     public function visitStatus(Request $request, int $id): JsonResponse
     {
-        $data = $request->validate(['status' => 'required|in:مجدولة,مؤكدة,تمت,ملغية']);
+        $data = $request->validate(['status' => 'required_without:sent|in:مجدولة,مؤكدة,تمت,ملغية,لم تتم', 'sent' => 'nullable|in:booking']);
         $user = $request->user();
         $visit = Visit::with('lead')->findOrFail($id);
         $mine = $user->isAdmin() || $user->hasPermission('leads', 'approve') || (int) $visit->assigned_employee_id === (int) $user->id
@@ -142,8 +142,29 @@ class LeadRequestController extends BaseController
                 ->where(fn($q) => $q->where('operation_employee_id', $user->id)->orWhere('broker_employee_id', $user->id))->exists();
         if (!$mine) return $this->error('الزيارة مش لعميل عندك', 403);
 
-        DB::transaction(function () use ($visit, $data) {
-            $visit->update($data);
+        // كل خطوة بتبين بسجل الطلب المشترك بين الأوبريشن والأخصائي
+        $log = function (string $body) use ($visit) {
+            $r = $visit->property_id ? LeadRequest::where('lead_id', $visit->lead_id)->where('property_id', $visit->property_id)->first() : null;
+            if ($r) Svc::log($r, $body);
+        };
+        if (!empty($data['sent'])) {
+            if ($visit->status !== 'مؤكدة') return $this->error('أكّد الحجز قبل ما ترسله للعميل', 422);
+            $visit->update(['booking_sent_at' => now()]);
+            $log("إرسال حجز الزيارة ({$visit->when}) للعميل على واتساب");
+            return $this->success(null, 'انحفظ بسجل الطلب');
+        }
+        if ($visit->status === $data['status']) return $this->success(null, 'تم تحديث حالة الزيارة');
+
+        DB::transaction(function () use ($visit, $data, $user, $log) {
+            $result = in_array($data['status'], ['تمت', 'لم تتم'], true);
+            $visit->update(['status' => $data['status'], 'result_by_id' => $result ? $user->id : null, 'result_at' => $result ? now() : null]);
+            $log(match ($data['status']) {
+                'مؤكدة'  => "تأكيد حجز الزيارة ({$visit->when})",
+                'تمت'    => "تمت الزيارة ({$visit->when})",
+                'لم تتم' => "الزيارة ما تمت ({$visit->when})",
+                'ملغية'  => "إلغاء الزيارة ({$visit->when})",
+                default  => "الزيارة رجعت مجدولة ({$visit->when})",
+            });
             // ملخص المهتم بيمشي مع آخر زيارة إله بس
             $latest = Visit::where('lead_id', $visit->lead_id)->orderByDesc('visit_date')->orderByDesc('id')->value('id');
             if ($visit->lead && $latest === $visit->id) $visit->lead->update(['visit_status' => $data['status']]);
@@ -279,15 +300,18 @@ class LeadRequestController extends BaseController
     public function location(Request $request, int $id): JsonResponse
     {
         $r = LeadRequest::with(['property', 'lead'])->findOrFail($id);
-        $data = $request->validate(['name' => 'required|string|max:255', 'visit_date' => 'nullable|date_format:Y-m-d'],
-            ['name.required' => 'اكتب اسم العميل قبل إرسال اللوكيشن', 'visit_date.date_format' => 'تاريخ الزيارة مش صحيح']);
+        $data = $request->validate(['name' => 'required|string|max:255', 'visit_date' => 'nullable|date_format:Y-m-d', 'visit_time' => 'nullable|date_format:H:i'],
+            ['name.required' => 'اكتب اسم العميل قبل إرسال اللوكيشن', 'visit_time.date_format' => 'وقت الزيارة مش صحيح', 'visit_date.date_format' => 'تاريخ الزيارة مش صحيح']);
         if (!$r->property?->map_url) return $this->error('ما في رابط موقع على هاد العقار', 422);
 
         // مهتم بدون اسم: الاسم اللي انكتب للرسالة بينحفظ بملفه (الأخصائي ما بيعدّل بيانات المهتم)
         if ($r->lead && blank($r->lead->name) && !$request->user()->isLimitedSpecialist()) $r->lead->update(['name' => trim($data['name'])]);
 
         $code = $r->property->trial_property_code ?: $r->property->property_code;
-        Svc::log($r, "إرسال لوكيشن العقار {$code} للعميل على واتساب" . (!empty($data['visit_date']) ? " · الزيارة المتوقعة {$data['visit_date']}" : ''));
+        Svc::log($r, "إرسال لوكيشن العقار {$code} للعميل على واتساب" . (!empty($data['visit_date']) ? " · الزيارة المتوقعة {$data['visit_date']}" . (!empty($data['visit_time']) ? " الساعة {$data['visit_time']}" : '') : ''));
+        // إذا في زيارة محجوزة لنفس العقار، خطوة اللوكيشن فيها بتصير منجزة
+        Visit::where('lead_id', $r->lead_id)->where('property_id', $r->property_id)->whereNotIn('status', Visit::CLOSED)
+            ->latest('id')->first()?->update(['location_sent_at' => now()]);
         return $this->success(null, 'انحفظ بسجل الطلب');
     }
 

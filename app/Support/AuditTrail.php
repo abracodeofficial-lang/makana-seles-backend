@@ -53,7 +53,7 @@ class AuditTrail
         'classification' => 'التصنيف', 'seriousness_level' => 'نسبة الجدية', 'purchase_goal' => 'هدف الشراء', 'payment_method_id' => 'طريقة الدفع',
         'operation_employee_id' => 'موظف الأوبريشن', 'broker_employee_id' => 'الأخصائي', 'operation_status' => 'حالة الأوبريشن', 'specialist_stage' => 'مرحلة الأخصائي',
         'agreed_amount' => 'المبلغ المتفق عليه', 'request_status' => 'حالة الطلب', 'update_status' => 'درجة الاهتمام', 'update_date' => 'تاريخ التحديث',
-        'update_notes' => 'تحديث حالة الطلب', 'follow_up_date' => 'تاريخ المتابعة', 'visit_date' => 'تاريخ الزيارة', 'visit_time' => 'وقت الزيارة', 'visit_status' => 'حالة الزيارة',
+        'update_notes' => 'تحديث حالة الطلب', 'follow_up_date' => 'تاريخ المتابعة', 'visit_date' => 'تاريخ الزيارة', 'visit_time' => 'وقت الزيارة', 'booking_sent_at' => 'إرسال الحجز', 'location_sent_at' => 'إرسال اللوكيشن', 'result_by_id' => 'مين حدد نتيجة الزيارة', 'result_at' => 'وقت تحديد النتيجة', 'visit_status' => 'حالة الزيارة',
         'lead_id' => 'المهتم', 'property_id' => 'العقار', 'assigned_employee_id' => 'الموظف المسؤول', 'properties' => 'العقارات المهتم فيها',
         'employee_id' => 'الموظف', 'employee_number' => 'الرقم الوظيفي', 'national_id' => 'رقم الهوية', 'is_specialist' => 'أخصائي', 'is_owners_operation' => 'أوبريشن ملاك', 'department_id' => 'القسم', 'job_title' => 'المسمى الوظيفي',
         'contract_type_id' => 'نوع العقد', 'shift_id' => 'الوردية', 'hire_date' => 'تاريخ الالتحاق', 'basic_salary' => 'الراتب الأساسي', 'marital_status' => 'الحالة الاجتماعية',

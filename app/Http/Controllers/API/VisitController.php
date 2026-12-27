@@ -26,7 +26,7 @@ class VisitController extends BaseController
         $upcoming = $request->boolean('upcoming');
         if ($upcoming) {
             $query->whereDate('visit_date', '>=', now(config('app.business_timezone'))->toDateString())
-                ->whereNotIn('status', ['ملغية', 'تمت'])
+                ->whereNotIn('status', Visit::CLOSED)
                 ->orderBy('visit_date')->orderBy('visit_time');
         } else {
             $query->latest('visit_date');
@@ -56,6 +56,7 @@ class VisitController extends BaseController
             'notes'                => 'nullable|string',
         ], [
             'name.required'             => 'اكتب اسم العميل قبل حجز الزيارة',
+            'visit_time.date_format'    => 'وقت الزيارة مش صحيح',
             'property_id.required_without' => 'الطلب مش مربوط بعقار، اربطه بعقار أول',
             'visit_date.required'       => 'حدد التاريخ المتوقع للزيارة',
             'visit_date.after_or_equal' => 'تاريخ الزيارة لازم يكون اليوم أو بعده',
@@ -74,7 +75,7 @@ class VisitController extends BaseController
 
         // الحجز بيبين بسجل الطلب المشترك بين الأوبريشن والأخصائي
         $req = $property ? $lead->requests()->where('property_id', $property->id)->first() : null;
-        if ($req) LeadRequestService::log($req, "حجز زيارة للعقار {$code} بتاريخ {$visit->visit_date->toDateString()}");
+        if ($req) LeadRequestService::log($req, "حجز زيارة للعقار {$code} بتاريخ {$visit->when}");
 
         Lead::where('id', $data['lead_id'])->update([
             'visit_date'        => $data['visit_date'],

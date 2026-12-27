@@ -149,7 +149,7 @@ class LeadController extends BaseController
         $lead = Lead::with([
             'propertyType','city','neighborhood',
             'paymentMethod','operationEmployee:id,full_name','brokerEmployee:id,full_name', // الاسم بس: سجل الموظف فيه الراتب
-            'createdBy:id,full_name','visits.property:id,name,property_code,trial_property_code','visits.assignedEmployee:id,full_name',
+            'createdBy:id,full_name','visits.property:id,name,property_code,trial_property_code','visits.assignedEmployee:id,full_name','visits.resultBy:id,full_name',
             self::PROPERTY_SUMMARY, ...self::PROPERTY_SUMMARY_RELS,
         ])->findOrFail($id);
         // مهتم ما إله طلبات لسا → ننشئله (طلب لكل عقار مربوط أو طلب عام)

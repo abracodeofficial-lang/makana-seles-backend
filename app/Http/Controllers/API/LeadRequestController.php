@@ -177,16 +177,6 @@ class LeadRequestController extends BaseController
 
         $notes = LeadRequestUpdate::whereIn('lead_request_id', $items->pluck('id'))->where('type', 'note')
             ->with('employee:id,full_name')->orderByDesc('created_at')->orderByDesc('id')->get();
-        // الأخصائي ما بيشوف ملاحظات الأوبريشن (ولا بينحسبوا بالعدد)
-        if ($limited = $request->user()->isLimitedSpecialist()) {
-            $me = (int) $request->user()->id;
-            $authors = $request->user()->visibleNoteAuthors();
-            $ops = $items->pluck('operation_employee_id', 'id');
-            $notes = $notes->filter(fn($n) => (int) $n->employee_id === $me
-                || (in_array((int) $n->employee_id, $authors, true) && (int) $n->employee_id !== (int) $ops[$n->lead_request_id]));
-            $counts = $notes->countBy('lead_request_id');
-            foreach ($items as $it) $it->notes_count = $counts[$it->id] ?? 0;
-        }
         $lastNotes = $notes
             ->unique('lead_request_id')->keyBy('lead_request_id');
 
@@ -240,7 +230,7 @@ class LeadRequestController extends BaseController
             'role'      => $role,
             'manager'   => $manager,
             'readonly'  => $watch,
-            'limited'   => $limited,
+            'limited'   => $request->user()->isLimitedSpecialist(),
             'employee_id' => $who ? (int) $who : null,
             'employees' => $employees,
             'stats'     => $stats,

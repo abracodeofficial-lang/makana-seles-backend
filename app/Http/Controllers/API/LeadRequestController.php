@@ -278,9 +278,13 @@ class LeadRequestController extends BaseController
     // POST /api/lead-requests/{id}/location — الموظف فتح رسالة لوكيشن العقار على واتساب للعميل (الإرسال من جواله، وهون بنسجّله بس)
     public function location(Request $request, int $id): JsonResponse
     {
-        $r = LeadRequest::with('property')->findOrFail($id);
-        $data = $request->validate(['visit_date' => 'nullable|date_format:Y-m-d'], ['visit_date.date_format' => 'تاريخ الزيارة مش صحيح']);
+        $r = LeadRequest::with(['property', 'lead'])->findOrFail($id);
+        $data = $request->validate(['name' => 'required|string|max:255', 'visit_date' => 'nullable|date_format:Y-m-d'],
+            ['name.required' => 'اكتب اسم العميل قبل إرسال اللوكيشن', 'visit_date.date_format' => 'تاريخ الزيارة مش صحيح']);
         if (!$r->property?->map_url) return $this->error('ما في رابط موقع على هاد العقار', 422);
+
+        // مهتم بدون اسم: الاسم اللي انكتب للرسالة بينحفظ بملفه (الأخصائي ما بيعدّل بيانات المهتم)
+        if ($r->lead && blank($r->lead->name) && !$request->user()->isLimitedSpecialist()) $r->lead->update(['name' => trim($data['name'])]);
 
         $code = $r->property->trial_property_code ?: $r->property->property_code;
         Svc::log($r, "إرسال لوكيشن العقار {$code} للعميل على واتساب" . (!empty($data['visit_date']) ? " · الزيارة المتوقعة {$data['visit_date']}" : ''));

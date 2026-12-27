@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 class LeadRequestController extends BaseController
 {
     public const WITH = [
-        'property:id,property_code,trial_property_code,name,property_type_id,city_id,neighborhood_id,listed_price,status',
+        'property:id,property_code,trial_property_code,name,property_type_id,city_id,neighborhood_id,listed_price,status,map_url',
         'property.propertyType:id,name', 'property.city:id,name', 'property.neighborhood:id,name',
         'operationEmployee:id,full_name', 'brokerEmployee:id,full_name', 'handoverEmployee:id,full_name',
         'updates.employee:id,full_name', 'updates.editor:id,full_name', 'updates.revisions.editor:id,full_name',
@@ -273,6 +273,18 @@ class LeadRequestController extends BaseController
             $r->save();
         });
         return $this->done($r, 'تم حفظ التحديث');
+    }
+
+    // POST /api/lead-requests/{id}/location — الموظف فتح رسالة لوكيشن العقار على واتساب للعميل (الإرسال من جواله، وهون بنسجّله بس)
+    public function location(Request $request, int $id): JsonResponse
+    {
+        $r = LeadRequest::with('property')->findOrFail($id);
+        $data = $request->validate(['visit_date' => 'nullable|date_format:Y-m-d'], ['visit_date.date_format' => 'تاريخ الزيارة مش صحيح']);
+        if (!$r->property?->map_url) return $this->error('ما في رابط موقع على هاد العقار', 422);
+
+        $code = $r->property->trial_property_code ?: $r->property->property_code;
+        Svc::log($r, "إرسال لوكيشن العقار {$code} للعميل على واتساب" . (!empty($data['visit_date']) ? " · الزيارة المتوقعة {$data['visit_date']}" : ''));
+        return $this->success(null, 'انحفظ بسجل الطلب');
     }
 
     // PUT /api/lead-request-updates/{id} — تعديل تحديث: النسخة القديمة بتنحفظ وباين مين عدّل

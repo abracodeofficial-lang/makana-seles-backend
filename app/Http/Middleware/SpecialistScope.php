@@ -14,7 +14,7 @@ class SpecialistScope
 
     // أي عقار جوا طلب أو زيارة بيوصله بهالحقول بس — بدون المالك والعمولة والصك وباقي الأقسام
     private const PROPERTY_KEYS = ['id', 'property_code', 'trial_property_code', 'name', 'property_type_id', 'city_id', 'neighborhood_id',
-        'listed_price', 'status', 'property_type', 'city', 'neighborhood'];
+        'listed_price', 'status', 'map_url', 'property_type', 'city', 'neighborhood'];
 
     public function handle(Request $request, Closure $next)
     {
@@ -48,7 +48,7 @@ class SpecialistScope
             $method === 'GET' && $path === "team-dashboard/employee/{$user->id}" => true,
             $method === 'GET' && preg_match('#^leads/(\d+)$#', $path, $m) === 1 => $mine()->where('lead_id', $m[1])->exists(),
             $method === 'GET' && preg_match('#^lead-requests/(\d+)/property$#', $path, $m) === 1 => $mine()->whereKey($m[1])->exists(),
-            $method === 'POST' && preg_match('#^lead-requests/(\d+)/updates$#', $path, $m) === 1 => $mine()->whereKey($m[1])->exists(),
+            $method === 'POST' && preg_match('#^lead-requests/(\d+)/(updates|location)$#', $path, $m) === 1 => $mine()->whereKey($m[1])->exists(),
             $method === 'PATCH' && preg_match('#^lead-requests/(\d+)/(stage|status)$#', $path, $m) === 1 => $mine()->whereKey($m[1])->exists(),
             $method === 'PATCH' && preg_match('#^lead-requests/visits/\d+$#', $path) === 1 => true, // الكنترولر بيتأكد إنها زيارته
             $method === 'PUT' && preg_match('#^lead-request-updates/(\d+)$#', $path, $m) === 1 =>

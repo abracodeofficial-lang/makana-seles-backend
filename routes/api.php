@@ -184,6 +184,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\SpecialistScope::class])
         Route::get('transfer-options',          'transferOptions');
         Route::post('bulk-transfer',            'bulkTransfer');
         Route::post('{id}/updates',             'addUpdate');
+        Route::post('{id}/location',            'location')->whereNumber('id');
         Route::patch('{id}/handover',           'handover');
         Route::patch('{id}/stage',              'stage');
         Route::patch('{id}/operation-status',   'operationStatus');

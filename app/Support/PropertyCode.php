@@ -41,4 +41,11 @@ class PropertyCode
     {
         return Cache::lock('property-code', 15)->block(8, $fn);
     }
+
+    // الوصف المولّد فيه الكود: بيلحق الكود النهائي اللي انحفظ (وصف مكتوب بالإيد ما بينلمس)
+    public static function inDescription(?string $html, ?string $code): ?string
+    {
+        if (!$html || !$code || !str_contains($html, 'من مكانة العقارية اخترنا لك هذه الفرصة')) return $html;
+        return preg_replace('/(كود\s+)F?[1-7]\d{3}(?!\d)/u', '${1}' . $code, $html) ?? $html;
+    }
 }

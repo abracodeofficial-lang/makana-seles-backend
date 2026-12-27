@@ -11,7 +11,8 @@ class ListingPayload
     {
         $p->loadMissing(['propertyType:id,name', 'city:id,name', 'neighborhood:id,name']);
 
-        $text = fn($v) => trim(strip_tags(html_entity_decode((string) $v, ENT_QUOTES, 'UTF-8')));
+        // كل فقرة سطر لحالها، وإلا بتلزق الأسطر ببعض بالنص العادي
+        $text = fn($v) => trim(strip_tags(html_entity_decode(preg_replace('#<br\s*/?>(?=\s*</)|(?<=[^>])<br\s*/?>|</(p|h[1-6]|li)>#i', "$0\n", (string) $v), ENT_QUOTES, 'UTF-8')));
 
         return [
             'uuid'              => $p->uuid,

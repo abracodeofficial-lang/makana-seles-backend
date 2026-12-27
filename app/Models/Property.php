@@ -39,6 +39,7 @@ class Property extends Model
         'is_opportunity', 'sign_suitable', 'sign_status', 'published_site', 'published_aqar', 'published_bayut', 'designs_url', 'brochure_url', 'tiktok_url',
         'marketing_agreement', 'deed_number', 'brokerage_contract_number', 'brokerage_contract_expiry', 'ad_license_url', 'commission_included',
         'commission_amount', 'price_update_date', 'has_deal_90d', 'licenses_90d',
+        'street_width_2', 'kitchen_type', 'electricity_meters', 'payment_methods', 'available_documents',
     ];
 
     protected $casts = [
@@ -49,6 +50,7 @@ class Property extends Model
         'commission_amount' => 'decimal:2',
         'has_deal_90d'     => 'boolean',
         'licenses_90d'     => 'integer',
+        'electricity_meters' => 'integer',
         'price_update_date' => 'date:Y-m-d',
         'sign_suitable'    => 'boolean',
         'is_opportunity'   => 'boolean',

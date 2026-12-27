@@ -277,6 +277,13 @@ class PropertyController extends BaseController
             'price_update_date'         => 'nullable|date',
             'has_deal_90d'              => 'nullable|boolean',
             'licenses_90d'              => 'nullable|integer|between:0,3',
+            'units_count'               => 'nullable|integer|min:0|max:100000',
+            'street_width_2'            => 'nullable|numeric|min:0|max:9999',
+            'kitchen_type'              => 'nullable|string|max:30',
+            'electricity_meters'        => 'nullable|integer|between:0,60000',
+            'payment_methods'           => 'nullable|string|max:255',
+            'available_documents'       => 'nullable|string|max:255',
+            'contract_duration'         => 'nullable|string|max:255',
             'price_category'     => ['nullable', \Illuminate\Validation\Rule::in(\App\Support\PriceCategories::labels())],
             'plan_number'        => 'nullable|string|max:50',
             'plot_number'        => 'nullable|string|max:50',
@@ -300,7 +307,6 @@ class PropertyController extends BaseController
             'halls_count'        => 'nullable|integer',
             'kitchens_count'     => 'nullable|integer',
             'floors_count'       => 'nullable|integer',
-            'units_count'        => 'nullable|integer',
             'dimensions'         => 'nullable|string',
             'street_width'       => 'nullable|numeric',
             'building_age'       => 'nullable|integer',
@@ -328,8 +334,11 @@ class PropertyController extends BaseController
 
         $data = $this->fillDefaults($this->resolveArea($data));
         $data['created_by'] = $request->user()->id;
-        $property = PropertyCode::locked(fn() => Property::create(
-            ['trial_property_code' => PropertyCode::next((int) $data['marketing_type_id'], $data['marketing_agreement'] ?? null)] + $data));
+        $property = PropertyCode::locked(function () use ($data) {
+            $code = PropertyCode::next((int) $data['marketing_type_id'], $data['marketing_agreement'] ?? null);
+            $data['description'] = PropertyCode::inDescription($data['description'] ?? null, $code);
+            return Property::create(['trial_property_code' => $code] + $data);
+        });
         // العقار المكتمل بيروح لمراجعة المدير لحاله (اللي مش جاهز بينحفظ كمسودة)
         app(\App\Services\Publishing\PublicationService::class)->submitForReview($property, $request->user());
         // العقار انضاف من مسودة: المسودة خلصت
@@ -393,6 +402,13 @@ class PropertyController extends BaseController
             'price_update_date'         => 'nullable|date',
             'has_deal_90d'              => 'nullable|boolean',
             'licenses_90d'              => 'nullable|integer|between:0,3',
+            'units_count'               => 'nullable|integer|min:0|max:100000',
+            'street_width_2'            => 'nullable|numeric|min:0|max:9999',
+            'kitchen_type'              => 'nullable|string|max:30',
+            'electricity_meters'        => 'nullable|integer|between:0,60000',
+            'payment_methods'           => 'nullable|string|max:255',
+            'available_documents'       => 'nullable|string|max:255',
+            'contract_duration'         => 'nullable|string|max:255',
             'price_category'     => ['nullable', \Illuminate\Validation\Rule::in(\App\Support\PriceCategories::labels())],
             'status'             => 'sometimes|required|in:متاح,محجوز,مباع',
         ]);
@@ -404,6 +420,7 @@ class PropertyController extends BaseController
         } elseif ($property->trial_property_code && $property->marketing_agreement !== $agreement) {
             $property->update(['trial_property_code' => PropertyCode::withFlag($property->trial_property_code, $property->marketing_agreement)]);
         }
+        $property->update(['description' => PropertyCode::inDescription($property->description, $property->trial_property_code)]);
         return $this->success($property->fresh(['owner', 'propertyType', 'city']), 'تم تحديث العقار');
     }
 

@@ -3,7 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\{BelongsTo, HasMany};
+use Illuminate\Database\Eloquent\Relations\{BelongsTo, HasMany, HasOne};
 
 class Property extends Model
 {
@@ -38,6 +38,7 @@ class Property extends Model
         'rating_location', 'rating_specs', 'rating_price',
         'is_opportunity', 'sign_suitable', 'sign_status', 'published_site', 'published_aqar', 'published_bayut', 'designs_url', 'brochure_url', 'tiktok_url',
         'marketing_agreement', 'deed_number', 'brokerage_contract_number', 'brokerage_contract_expiry', 'ad_license_url', 'commission_included',
+        'commission_amount', 'price_update_date',
     ];
 
     protected $casts = [
@@ -45,6 +46,8 @@ class Property extends Model
         'ad_license_expiry' => 'date:Y-m-d',
         'brokerage_contract_expiry' => 'date:Y-m-d',
         'commission_included' => 'boolean',
+        'commission_amount' => 'decimal:2',
+        'price_update_date' => 'date:Y-m-d',
         'sign_suitable'    => 'boolean',
         'is_opportunity'   => 'boolean',
         'published_site'   => 'boolean',
@@ -81,7 +84,9 @@ class Property extends Model
     public function assignedEmployee(): BelongsTo { return $this->belongsTo(Employee::class, 'assigned_employee_id'); }
     public function createdBy(): BelongsTo        { return $this->belongsTo(Employee::class, 'created_by'); }
     public function documents(): HasMany          { return $this->hasMany(PropertyDocument::class); }
-    public function images(): HasMany             { return $this->hasMany(PropertyImage::class)->orderByRaw("CASE kind WHEN 'cover' THEN 0 WHEN 'poster' THEN 1 ELSE 2 END")->orderBy('sort_order')->orderBy('id'); }
+    // صور العرض والنشر بس — صورة التحقق داخلية وما بتنزل بأي منصة
+    public function images(): HasMany             { return $this->hasMany(PropertyImage::class)->where(fn($q) => $q->whereNull('kind')->orWhere('kind', '!=', PropertyImage::VERIFY))->orderByRaw("CASE kind WHEN 'cover' THEN 0 WHEN 'poster' THEN 1 ELSE 2 END")->orderBy('sort_order')->orderBy('id'); }
+    public function verificationImage(): HasOne   { return $this->hasOne(PropertyImage::class)->where('kind', PropertyImage::VERIFY)->latest('id'); }
     public function publications(): HasMany       { return $this->hasMany(PropertyPublication::class); }
     public function visits(): HasMany             { return $this->hasMany(Visit::class); }
 

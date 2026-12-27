@@ -540,7 +540,7 @@ class LeadRequestController extends BaseController
     // قسمين بس من العقار: "معلومات العقار" و"التفاصيل". أي حقل تاني (المالك، العمولة، الصك، التراخيص، التقييم، التسويق) ممنوع ينضاف هون
     public const PROPERTY_DETAIL_FIELDS = [
         'id', 'property_code', 'name', 'total_area', 'total_area_text', 'trial_property_code', 'price_category', 'location_category',
-        'plot_number', 'plan_number', 'map_url', 'net_price', 'listed_price', 'trial_publish_date', 'status',
+        'plot_number', 'plan_number', 'map_url', 'listed_price', 'trial_publish_date', 'status',
         'rooms_count', 'bathrooms_count', 'halls_count', 'floors_count', 'building_age', 'parking', 'is_furnished', 'has_pool', 'has_garden',
         'has_elevator', 'rental_status', 'annual_income', 'street_width', 'direction', 'facade', 'latitude', 'longitude', 'description',
     ];

@@ -11,6 +11,8 @@ class PropertyImage extends Model
 {
     use \App\Support\TracksDeletion;
 
+    public const VERIFY = 'verify'; // صورة العقار للتحقق
+
     protected $fillable = ['property_id', 'uuid', 'file_path', 'file_name', 'sort_order', 'kind'];
     protected $appends  = ['url'];
 
@@ -31,7 +33,7 @@ class PropertyImage extends Model
         // تغيير الصور بيغيّر بيانات الإعلان
         foreach (['created', 'deleted', 'restored'] as $event) {
             static::$event(function (PropertyImage $image) {
-                if ($image->property) app(\App\Services\Publishing\PublicationService::class)->propertyChanged($image->property);
+                if ($image->kind !== self::VERIFY && $image->property) app(\App\Services\Publishing\PublicationService::class)->propertyChanged($image->property);
             });
         }
     }

@@ -42,7 +42,7 @@ class AuditTrail
         'property_code' => 'كود العقار', 'property_type_id' => 'نوع العقار', 'marketing_type_id' => 'فئة العقارات', 'location_category' => 'فئة المواقع',
         'rating_location' => 'تقييم الموقع', 'rating_specs' => 'تقييم المواصفات', 'rating_price' => 'تقييم السعر', 'rating_overall' => 'التقييم العام', 'marketing_agreement' => 'نوع التسويق', 'deed_number' => 'رقم السجل العقاري أو الصك',
         'brokerage_contract_number' => 'رقم عقد الوساطة', 'brokerage_contract_expiry' => 'انتهاء عقد الوساطة', 'ad_license_url' => 'رابط الترخيص الإعلاني', 'commission_included' => 'العمولة ضمن سعر البيع', 'usage_type_id' => 'الاستخدام',
-        'is_verified' => 'محقق', 'listed_price' => 'السعر المعروض', 'net_price' => 'السعر الصافي', 'price_per_meter' => 'سعر المتر',
+        'is_verified' => 'محقق', 'listed_price' => 'سعر البيع', 'commission_amount' => 'مبلغ عمولة مكانة', 'net_price' => 'السعر الصافي', 'price_per_meter' => 'سعر المتر',
         'discount_amount' => 'الخصم', 'trial_property_code' => 'الكود التجريبي', 'trial_publish_date' => 'تاريخ النشر التجريبي', 'trial_added_date' => 'تاريخ الإضافة التجريبي', 'total_area' => 'المساحة (رقم)', 'total_area_text' => 'المساحة','land_area' => 'مساحة الأرض', 'building_area' => 'مساحة البناء',
         'city_id' => 'المدينة', 'neighborhood_id' => 'الحي', 'street' => 'عرض الشارع', 'street_width' => 'عرض الشارع', 'building_number' => 'رقم المبنى',
         'postal_code' => 'الرمز البريدي', 'has_brokerage_contract' => 'عقد وساطة', 'license_number' => 'رقم الترخيص', 'plan_number' => 'رقم المخطط',

@@ -29,7 +29,7 @@ class PropertyController extends BaseController
         'name' => 'اسم العقار', 'property_type_id' => 'نوع العقار', 'total_area_text' => 'المساحة', 'city_id' => 'المدينة', 'neighborhood_id' => 'الحي',
         'usage_type_id' => 'الاستخدام', 'trial_property_code' => 'الكود', 'marketing_type_id' => 'فئة العقارات', 'price_category' => 'فئة السعر',
         'location_category' => 'فئة المواقع', 'plot_number' => 'رقم القطعة', 'plan_number' => 'رقم المخطط', 'map_url' => 'رابط موقع العقار',
-        'net_price' => 'السعر الصافي', 'listed_price' => 'السعر المعروض',
+        'net_price' => 'السعر الصافي', 'listed_price' => 'سعر البيع',
         'trial_publish_date' => 'تاريخ النشر التجريبي', 'status' => 'الحالة',
     ];
 
@@ -73,7 +73,7 @@ class PropertyController extends BaseController
     private function hideOwners($properties)
     {
         if (!$this->seesOwners()) {
-            foreach ($properties as $p) $p->makeHidden(['owner', 'owner_id']);
+            foreach ($properties as $p) $p->makeHidden(['owner', 'owner_id', 'verificationImage', 'verification_image']);
         }
         return $properties;
     }
@@ -197,7 +197,7 @@ class PropertyController extends BaseController
     {
         $property = Property::with([
             'owner', 'propertyType', 'marketingType', 'usageType',
-            'city', 'neighborhood', 'documents', 'images', 'publications',
+            'city', 'neighborhood', 'documents', 'images', 'verificationImage', 'publications',
             'assignedEmployee:id,full_name,phone',
             'createdBy:id,full_name',
         ])->findOrFail($id);
@@ -266,6 +266,8 @@ class PropertyController extends BaseController
             'brokerage_contract_expiry' => 'nullable|date',
             'ad_license_url'            => 'nullable|url|max:2000',
             'commission_included'       => 'nullable|boolean',
+            'commission_amount'         => 'nullable|numeric|min:0|max:9999999999',
+            'price_update_date'         => 'nullable|date',
             'price_category'     => ['nullable', \Illuminate\Validation\Rule::in(\App\Support\PriceCategories::labels())],
             'plan_number'        => 'nullable|string|max:50',
             'plot_number'        => 'nullable|string|max:50',
@@ -378,6 +380,8 @@ class PropertyController extends BaseController
             'brokerage_contract_expiry' => 'nullable|date',
             'ad_license_url'            => 'nullable|url|max:2000',
             'commission_included'       => 'nullable|boolean',
+            'commission_amount'         => 'nullable|numeric|min:0|max:9999999999',
+            'price_update_date'         => 'nullable|date',
             'price_category'     => ['nullable', \Illuminate\Validation\Rule::in(\App\Support\PriceCategories::labels())],
             'status'             => 'sometimes|required|in:متاح,محجوز,مباع',
         ]);
@@ -415,7 +419,7 @@ class PropertyController extends BaseController
         abort_unless(\Illuminate\Support\Facades\Gate::allows('property.write'), 403, 'ليس لديك صلاحية لتعديل العقارات');
         $property = Property::findOrFail($id);
         $request->validate([
-            'kind'     => 'nullable|in:cover,poster',
+            'kind'     => 'nullable|in:cover,poster,verify',
             'images'   => 'required|array|min:1|max:' . ($request->kind ? 1 : 20),
             'images.*' => 'required|image|mimes:jpg,jpeg,png,webp|max:10240',
         ], ['images.*.image' => 'الملف لازم يكون صورة', 'images.*.max' => 'حجم الصورة أكبر من 10MB']);

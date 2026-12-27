@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\API;
 
 use App\Models\{Property, PropertyDocument, PropertyType, NotificationLog};
+use App\Support\PropertyCode;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -27,7 +28,7 @@ class PropertyController extends BaseController
     // حقول "معلومات العقار" كلها إجبارية
     private const BASIC_REQUIRED = [
         'name' => 'اسم العقار', 'property_type_id' => 'نوع العقار', 'total_area_text' => 'المساحة', 'city_id' => 'المدينة', 'neighborhood_id' => 'الحي',
-        'usage_type_id' => 'الاستخدام', 'trial_property_code' => 'الكود', 'marketing_type_id' => 'فئة العقارات', 'price_category' => 'فئة السعر',
+        'usage_type_id' => 'الاستخدام', 'marketing_type_id' => 'فئة العقارات', 'price_category' => 'فئة السعر',
         'location_category' => 'فئة المواقع', 'plot_number' => 'رقم القطعة', 'plan_number' => 'رقم المخطط', 'map_url' => 'رابط موقع العقار',
         'net_price' => 'السعر الصافي', 'listed_price' => 'سعر البيع',
         'trial_publish_date' => 'تاريخ النشر التجريبي', 'status' => 'الحالة',
@@ -207,6 +208,13 @@ class PropertyController extends BaseController
         return $this->success($property);
     }
 
+    // GET /api/properties/next-code?marketing_type_id=&marketing_agreement= — الكود المتوقع بالفورم (الأكيد بيتحدد عند الحفظ)
+    public function nextCode(Request $request): JsonResponse
+    {
+        $data = $request->validate(['marketing_type_id' => 'required|exists:marketing_types,id', 'marketing_agreement' => 'nullable|string']);
+        return $this->success(['code' => PropertyCode::next((int) $data['marketing_type_id'], $data['marketing_agreement'] ?? null)]);
+    }
+
     // POST /api/properties
     public function store(Request $request): JsonResponse
     {
@@ -217,7 +225,6 @@ class PropertyController extends BaseController
         $data = $request->validate([
             // المعلومات الأساسية
             'name'               => 'required|string|max:255',
-            'trial_property_code' => 'nullable|string|max:50',
             'trial_publish_date'  => 'nullable|string|max:100',
             'property_type_id'   => 'required|exists:property_types,id',
             'marketing_type_id'  => 'nullable|exists:marketing_types,id',
@@ -321,7 +328,8 @@ class PropertyController extends BaseController
 
         $data = $this->fillDefaults($this->resolveArea($data));
         $data['created_by'] = $request->user()->id;
-        $property = Property::create($data);
+        $property = PropertyCode::locked(fn() => Property::create(
+            ['trial_property_code' => PropertyCode::next((int) $data['marketing_type_id'], $data['marketing_agreement'] ?? null)] + $data));
         // العقار المكتمل بيروح لمراجعة المدير لحاله (اللي مش جاهز بينحفظ كمسودة)
         app(\App\Services\Publishing\PublicationService::class)->submitForReview($property, $request->user());
         // العقار انضاف من مسودة: المسودة خلصت
@@ -358,7 +366,6 @@ class PropertyController extends BaseController
         $request->validate([
             'direction'          => ['nullable', \Illuminate\Validation\Rule::in(\App\Support\Directions::ALLOWED)],
             'total_area_text'    => 'nullable|string|max:50',
-            'trial_property_code' => 'nullable|string|max:50',
             'trial_publish_date'  => 'nullable|string|max:100',
             'ad_license_expiry'  => 'nullable|date',
             'fal_license_number' => 'nullable|string|max:50',
@@ -389,7 +396,14 @@ class PropertyController extends BaseController
             'price_category'     => ['nullable', \Illuminate\Validation\Rule::in(\App\Support\PriceCategories::labels())],
             'status'             => 'sometimes|required|in:متاح,محجوز,مباع',
         ]);
-        $property->update($this->fillDefaults($this->resolveArea($request->except(array_merge(['property_code', 'created_by'], $canStatus ? [] : ['status'])))));
+        $agreement = $property->marketing_agreement;
+        $property->update($this->fillDefaults($this->resolveArea($request->except(array_merge(['property_code', 'trial_property_code', 'created_by'], $canStatus ? [] : ['status'])))));
+        // الكود مقفول: بيتغير بس لما يتغير نوع التسويق (F)، أو لعقار قديم بدون كود
+        if (!$property->trial_property_code && $property->marketing_type_id) {
+            PropertyCode::locked(fn() => $property->update(['trial_property_code' => PropertyCode::next((int) $property->marketing_type_id, $property->marketing_agreement)]));
+        } elseif ($property->trial_property_code && $property->marketing_agreement !== $agreement) {
+            $property->update(['trial_property_code' => PropertyCode::withFlag($property->trial_property_code, $property->marketing_agreement)]);
+        }
         return $this->success($property->fresh(['owner', 'propertyType', 'city']), 'تم تحديث العقار');
     }
 

@@ -296,7 +296,9 @@ class LeadController extends BaseController
 
         $property = Property::with($with)->where('property_code', $code)->first($columns)
             // أو بالكود التجريبي (بدون فرق بالأحرف الكبيرة/الصغيرة)
-            ?? Property::with($with)->whereRaw('LOWER(trial_property_code) = ?', [mb_strtolower($code)])->first($columns);
+            ?? Property::with($with)->whereRaw('LOWER(trial_property_code) = ?', [mb_strtolower($code)])->first($columns)
+            // الـ F ممكن تنضاف أو تنشال مع نوع التسويق، والرقم نفسه
+            ?? (preg_match('/^f?(\d{4})$/i', $code, $m) ? Property::with($with)->whereIn('trial_property_code', [$m[1], 'F' . $m[1]])->first($columns) : null);
         // لو كتب آخر الكود بس (مثلاً 015) وفي عقار واحد بينتهي فيه
         if (!$property) {
             $matches = Property::with($with)->where('property_code', 'like', '%' . $code)->limit(2)->get($columns);
@@ -317,6 +319,7 @@ class LeadController extends BaseController
         $items = Property::with(['propertyType:id,name', 'city:id,name', 'neighborhood:id,name'])
             ->where(function ($w) use ($like) {
                 $w->whereRaw('LOWER(trial_property_code) LIKE ?', [$like . '%'])
+                  ->orWhereRaw('LOWER(trial_property_code) LIKE ?', ['f' . $like . '%'])
                   ->orWhereRaw('LOWER(property_code) LIKE ?', ['%' . $like . '%']);
             })
             ->orderByRaw('CASE WHEN LOWER(trial_property_code) LIKE ? THEN 0 WHEN LOWER(property_code) LIKE ? THEN 1 ELSE 2 END', [$like . '%', $like . '%'])

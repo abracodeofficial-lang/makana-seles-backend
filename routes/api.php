@@ -136,6 +136,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\SpecialistScope::class])
         Route::post('{id}/images',                  [PropertyController::class, 'uploadImages']);
         Route::delete('{id}/images/{imageId}',      [PropertyController::class, 'deleteImage']);
         Route::post('/',                            [PropertyController::class, 'store']);
+        Route::get('next-code',                     [PropertyController::class, 'nextCode'])->middleware('can:property.write');
         Route::get('export',                        [PropertyController::class, 'export'])->middleware('can:property.view');
         Route::get('{id}',                          [PropertyController::class, 'show'])->middleware('can:property.view');
         Route::put('{id}',                          [PropertyController::class, 'update']);

@@ -41,7 +41,7 @@ class Lead extends Model
     public const SPECIALIST_STAGES = ['معلومات واستفسارات', 'زيارة', 'تفاهم وتفاوض', 'حجز', 'بيع'];
     public const DEAL_STAGES       = ['حجز', 'بيع']; // وصلت لصفقة
     public const OPERATION_STATUSES = ['يبغى تواصل هاتفي', 'عنده استفسارات أكثر', 'اهتمام مبدئي'];
-    public const UPDATE_STATUSES    = ['تم البيع', 'استفسار', 'طلبات بحث', 'اهتمام أولي', 'اهتمام عالي', 'اقتراحات أخرى'];
+    public const UPDATE_STATUSES    = ['تم البيع', 'استفسار', 'طلبات بحث', 'اهتمام أولي', 'اهتمام عالي'];
 
     public function propertyType(): BelongsTo      { return $this->belongsTo(PropertyType::class)->withTrashed(); }
     public function city(): BelongsTo              { return $this->belongsTo(City::class)->withTrashed(); }

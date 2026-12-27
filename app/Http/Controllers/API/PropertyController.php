@@ -122,7 +122,7 @@ class PropertyController extends BaseController
     // GET /api/properties
     public function index(Request $request): JsonResponse
     {
-        $query = $this->applyFilters(Property::with([
+        $query = $this->applyFilters(Property::with(['createdBy:id,full_name', 
             'owner:id,name,owner_code,phone,whatsapp',
             'propertyType:id,name',
             'city:id,name',

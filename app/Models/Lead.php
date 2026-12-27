@@ -41,7 +41,6 @@ class Lead extends Model
     public const SPECIALIST_STAGES = ['معلومات واستفسارات', 'زيارة', 'تفاهم وتفاوض', 'حجز', 'بيع'];
     public const DEAL_STAGES       = ['حجز', 'بيع']; // وصلت لصفقة
     public const OPERATION_STATUSES = ['يبغى تواصل هاتفي', 'عنده استفسارات أكثر', 'اهتمام مبدئي'];
-    public const UPDATE_STATUSES    = ['تم البيع', 'استفسار', 'طلبات بحث', 'اهتمام أولي', 'اهتمام عالي'];
 
     public function propertyType(): BelongsTo      { return $this->belongsTo(PropertyType::class)->withTrashed(); }
     public function city(): BelongsTo              { return $this->belongsTo(City::class)->withTrashed(); }
@@ -80,6 +79,7 @@ class Lead extends Model
     protected static function booted(): void
     {
         static::creating(function (Lead $lead) {
+            $lead->update_status ??= InterestLevel::named('inquiry');
             if (empty($lead->lead_code)) {
                 $year  = now()->year;
                 $lead->lead_code = \App\Support\SequentialCode::next(static::class, 'lead_code', 'INT-' . $year . '-');

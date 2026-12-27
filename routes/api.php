@@ -345,6 +345,15 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\SpecialistScope::class])
         Route::put('property-types/{id}',    [LookupController::class, 'propertyTypesUpdate']);
         Route::delete('property-types/{id}', [LookupController::class, 'propertyTypesDestroy']);
 
+        // درجات الاهتمام: القراءة للكل، والتعديل للي معه الإعدادات
+        Route::get('interest-levels', [LookupController::class, 'interestLevelsIndex']);
+        Route::middleware('can:settings.write')->group(function () {
+            Route::post('interest-levels',        [LookupController::class, 'interestLevelsStore']);
+            Route::put('interest-levels/order',   [LookupController::class, 'interestLevelsOrder']);
+            Route::put('interest-levels/{id}',    [LookupController::class, 'interestLevelsUpdate'])->whereNumber('id');
+            Route::delete('interest-levels/{id}', [LookupController::class, 'interestLevelsDestroy'])->whereNumber('id');
+        });
+
         // تخصيص موظفي الأوبريشن لأنواع العقارات
         Route::get('operation-assignments',         [LookupController::class, 'operationAssignmentsIndex']);
         Route::post('operation-assignments',        [LookupController::class, 'operationAssignmentsStore']);

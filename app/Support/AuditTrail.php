@@ -17,7 +17,7 @@ class AuditTrail
         'Employee' => 'موظف', 'EmployeeDocument' => 'مستند موظف', 'SalaryHistory' => 'تعديل راتب',
         'Attendance' => 'حضور', 'AttendanceSetting' => 'إعدادات الحضور', 'AutoLeave' => 'إجازة تلقائية',
         'LeaveRequest' => 'طلب إجازة', 'LeaveBalance' => 'رصيد إجازة', 'PermissionRequest' => 'طلب إذن',
-        'City' => 'مدينة', 'Neighborhood' => 'حي', 'PropertyType' => 'نوع عقار', 'MarketingType' => 'نوع تسويق',
+        'City' => 'مدينة', 'Neighborhood' => 'حي', 'PropertyType' => 'نوع عقار', 'InterestLevel' => 'درجة اهتمام', 'MarketingType' => 'نوع تسويق',
         'UsageType' => 'نوع استخدام', 'PaymentMethod' => 'طريقة دفع', 'Department' => 'قسم', 'ContractType' => 'نوع عقد',
         'Shift' => 'وردية', 'LeaveType' => 'نوع إجازة', 'PermissionDuration' => 'مدة إذن',
         'OperationPropertyTypeAssignment' => 'تخصيص أوبريشن',

@@ -61,6 +61,7 @@ class LeadRequestController extends BaseController
     public function clients(Request $request): JsonResponse
     {
         [$role, , , , $own] = $this->scope($request);
+        $sold  = \App\Models\InterestLevel::named('sold');
         $today = now(config('app.business_timezone'))->toDateString();
 
         $rows = LeadRequest::whereHas('lead')
@@ -71,7 +72,7 @@ class LeadRequestController extends BaseController
                 'operationEmployee:id,full_name', 'brokerEmployee:id,full_name',
             ])
             ->orderByDesc('created_at')->orderByDesc('id')->get()
-            ->map(function (LeadRequest $r) use ($today) {
+            ->map(function (LeadRequest $r) use ($today, $sold) {
                 $f = $r->follow_up_date?->toDateString();
                 return [
                     'id'                 => $r->id,
@@ -81,8 +82,8 @@ class LeadRequestController extends BaseController
                     'operation_status'   => $r->operation_status,
                     'handed_over'        => (bool) $r->broker_employee_id,
                     'specialist_stage'   => $r->specialist_stage ?: ($r->broker_employee_id ? Lead::SPECIALIST_STAGES[0] : null),
-                    // بيع: وصل مرحلة البيع أو المهتم انكتب عليه "تم البيع"
-                    'sold'               => $r->specialist_stage === 'بيع' || $r->lead->update_status === 'تم البيع',
+                    // بيع: وصل مرحلة البيع أو المهتم درجته "تم البيع"
+                    'sold'               => $r->specialist_stage === 'بيع' || ($sold && $r->lead->update_status === $sold),
                     'operation_employee' => $r->operationEmployee,
                     'broker_employee'    => $r->brokerEmployee,
                     'follow_up_date'     => $f,

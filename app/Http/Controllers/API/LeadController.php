@@ -84,7 +84,7 @@ class LeadController extends BaseController
             'serious'      => $base()->where('classification','جاد')->count(),
             'today_visits' => \App\Models\Visit::whereDate('visit_date', today())
                                 ->whereIn('lead_id', $base()->select('leads.id'))->count(),
-            'inquiries'    => $base()->where('update_status','استفسار')->count(),
+            'inquiries'    => $base()->where('update_status', \App\Models\InterestLevel::named('inquiry'))->count(),
         ];
 
         $fixed = fn(array $values, $counts) => collect($values)
@@ -192,7 +192,7 @@ class LeadController extends BaseController
             'follow_up_date'        => 'nullable|required_with:update_notes|date',
             'update_notes'          => 'nullable|string',
             'request_status'        => 'nullable|in:مفتوح,مغلق',
-            'update_status'         => 'required|in:' . implode(',', Lead::UPDATE_STATUSES),
+            'update_status'         => ['required', \Illuminate\Validation\Rule::in(\App\Models\InterestLevel::allowed())],
             'update_date'           => 'nullable|date',
             'property_ids'          => 'nullable|array',
             'property_ids.*'        => 'integer|exists:properties,id',
@@ -230,7 +230,7 @@ class LeadController extends BaseController
             'name'           => 'nullable|string|max:255',
             'applicant_type' => 'sometimes|required|in:' . implode(',', self::APPLICANT_TYPES),
             'request_status' => 'nullable|in:مفتوح,مغلق',
-            'update_status'  => 'nullable|in:' . implode(',', Lead::UPDATE_STATUSES),
+            'update_status'  => ['nullable', \Illuminate\Validation\Rule::in(\App\Models\InterestLevel::allowed(Lead::whereKey($id)->value('update_status')))],
             'update_date'    => 'nullable|date',
             'follow_up_date' => 'nullable|date',
             'trial_added_date' => 'nullable|date_format:Y-m-d|after_or_equal:2000-01-01|before_or_equal:today',
@@ -340,7 +340,7 @@ class LeadController extends BaseController
     public function updateStatus(Request $request, int $id): JsonResponse
     {
         $request->validate([
-            'update_status'  => 'required|in:' . implode(',', Lead::UPDATE_STATUSES),
+            'update_status'  => ['required', \Illuminate\Validation\Rule::in(\App\Models\InterestLevel::allowed(Lead::whereKey($id)->value('update_status')))],
             'update_notes'   => 'nullable|string',
             'follow_up_date' => 'nullable|date',
         ]);
@@ -350,7 +350,7 @@ class LeadController extends BaseController
             'update_notes'   => $request->update_notes,
             'update_date'    => today(),
             'follow_up_date' => $request->follow_up_date,
-            'request_status' => $request->update_status === 'تم البيع' ? 'مغلق' : $lead->request_status,
+            'request_status' => $request->update_status === \App\Models\InterestLevel::named('sold') ? 'مغلق' : $lead->request_status,
         ]);
         return $this->success($lead->fresh(), 'تم تحديث الحالة');
     }

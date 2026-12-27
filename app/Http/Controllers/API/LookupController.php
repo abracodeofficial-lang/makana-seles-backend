@@ -4,7 +4,10 @@ namespace App\Http\Controllers\API;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
-use App\Models\{City, Neighborhood, PropertyType, Shift, LeaveType, AttendanceSetting, PermissionDuration};
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
+use App\Models\{City, InterestLevel, Lead, Neighborhood, PropertyType, Shift, LeaveType, AttendanceSetting, PermissionDuration};
 
 class LookupController extends Controller
 {
@@ -117,6 +120,85 @@ class LookupController extends Controller
     {
         PropertyType::findOrFail($id)->delete();
         return response()->json(['status' => true, 'message' => 'تم الحذف']);
+    }
+
+    // ── درجات الاهتمام ───────────────────────────────────────
+
+    public function interestLevelsIndex()
+    {
+        $levels = InterestLevel::sorted()->get(['id', 'key', 'name', 'color', 'is_active']);
+        if (Gate::allows('settings.write')) {
+            $counts = Lead::whereNotNull('update_status')->selectRaw('update_status, count(*) as c')->groupBy('update_status')->pluck('c', 'update_status');
+            $levels->each(fn($l) => $l->setAttribute('leads_count', (int) ($counts[$l->name] ?? 0)));
+        }
+        return response()->json(['status' => true, 'data' => $levels]);
+    }
+
+    private function interestLevelData(Request $request, ?int $id = null): array
+    {
+        $request->merge(['name' => trim((string) $request->name)]);
+        return $request->validate([
+            'name'      => ['required', 'string', 'max:100', Rule::unique('interest_levels', 'name')->ignore($id)],
+            'color'     => ['required', Rule::in(InterestLevel::COLORS)],
+            'is_active' => 'boolean',
+        ], ['name.required' => 'اسم الدرجة مطلوب', 'name.unique' => 'في درجة بنفس الاسم', 'color.required' => 'اختار لون', 'color.in' => 'اختار لون من القائمة']);
+    }
+
+    public function interestLevelsStore(Request $request)
+    {
+        $level = InterestLevel::create($this->interestLevelData($request) + ['sort_order' => (int) InterestLevel::max('sort_order') + 1]);
+        return response()->json(['status' => true, 'data' => $level], 201);
+    }
+
+    // تغيير الاسم بيمشي على كل المهتمين اللي عليهم الدرجة (حتى المحذوفين)
+    public function interestLevelsUpdate(Request $request, int $id)
+    {
+        $level = InterestLevel::findOrFail($id);
+        $data  = $this->interestLevelData($request, $id);
+        if (($data['is_active'] ?? true) === false && $this->lastActive($level)) return $this->levelError('لازم تضل درجة وحدة ظاهرة على الأقل');
+
+        DB::transaction(function () use ($level, $data) {
+            $old = $level->name;
+            $level->update($data);
+            if ($old !== $level->name) DB::table('leads')->where('update_status', $old)->update(['update_status' => $level->name]);
+        });
+        return response()->json(['status' => true, 'data' => $level]);
+    }
+
+    public function interestLevelsOrder(Request $request)
+    {
+        $ids = $request->validate(['ids' => 'required|array', 'ids.*' => 'integer|distinct|exists:interest_levels,id'])['ids'];
+        DB::transaction(fn() => collect($ids)->each(fn($id, $i) => InterestLevel::whereKey($id)->update(['sort_order' => $i + 1])));
+        return response()->json(['status' => true, 'message' => 'تم حفظ الترتيب']);
+    }
+
+    // درجة عليها مهتمين: لازم يتحدد وين ينتقلوا (move_to) قبل الحذف
+    public function interestLevelsDestroy(Request $request, int $id)
+    {
+        $level = InterestLevel::findOrFail($id);
+        if ($level->key === 'sold') return $this->levelError('هاي الدرجة مربوطة بحساب المبيعات، فبتقدر تغيّر اسمها بس ما بتنحذف');
+        if ($this->lastActive($level)) return $this->levelError('لازم تضل درجة وحدة ظاهرة على الأقل');
+
+        $request->validate(['move_to' => ['nullable', 'integer', Rule::notIn([$id]), 'exists:interest_levels,id']]);
+        $to    = $request->move_to ? InterestLevel::find($request->move_to) : null;
+        $leads = DB::table('leads')->where('update_status', $level->name);
+        if (!$to && ($n = (clone $leads)->count())) return $this->levelError("في {$n} مهتم على هاي الدرجة، اختار لأي درجة ينتقلوا");
+
+        DB::transaction(function () use ($leads, $level, $to) {
+            if ($to) $leads->update(['update_status' => $to->name]);
+            $level->delete();
+        });
+        return response()->json(['status' => true, 'message' => 'تم الحذف']);
+    }
+
+    private function lastActive(InterestLevel $level): bool
+    {
+        return $level->is_active && !InterestLevel::where('is_active', true)->whereKeyNot($level->id)->exists();
+    }
+
+    private function levelError(string $message)
+    {
+        return response()->json(['status' => false, 'message' => $message], 422);
     }
 
     // ── تخصيص موظفي الأوبريشن لأنواع العقارات ──────────────────

@@ -45,6 +45,7 @@ class VisitController extends BaseController
     {
         $data = $request->validate([
             'lead_id'              => 'required|exists:leads,id',
+            'name'                 => 'required|string|max:255',
             'property_id'          => 'nullable|exists:properties,id',
             'location'             => 'required|string',
             'detailed_address'     => 'nullable|string',
@@ -52,9 +53,21 @@ class VisitController extends BaseController
             'visit_time'           => 'required|date_format:H:i',
             'assigned_employee_id' => 'nullable|exists:employees,id',
             'notes'                => 'nullable|string',
+        ], [
+            'name.required'             => 'اكتب اسم العميل قبل حجز الزيارة',
+            'location.required'         => 'اكتب العقار أو الموقع',
+            'visit_date.required'       => 'حدد التاريخ المتوقع للزيارة',
+            'visit_date.after_or_equal' => 'تاريخ الزيارة لازم يكون اليوم أو بعده',
+            'visit_time.required'       => 'حدد وقت الزيارة',
         ]);
 
+        $name = trim($data['name']);
+        unset($data['name']);
         $visit = Visit::create($data);
+
+        // مهتم بدون اسم: الاسم اللي انكتب بالحجز بينحفظ بملفه، والاسم الموجود ما بيتغير
+        $lead = Lead::find($data['lead_id']);
+        if (blank($lead->name)) $lead->update(['name' => $name]);
 
         Lead::where('id', $data['lead_id'])->update([
             'visit_date'        => $data['visit_date'],

@@ -158,6 +158,7 @@ class LeadController extends BaseController
             LeadRequestService::syncLead($lead);
         }
         $lead->setRelation('requests', $lead->requests()->with(LeadRequestController::WITH)->get());
+        $lead->requests->each(fn($r) => $r->setAttribute('can_assign_specialist', (bool) auth()->user()?->canAssignSpecialist($r)));
         $lead->follow_up_status_computed = $lead->follow_up_status;
         return $this->success($lead);
     }
@@ -361,6 +362,7 @@ class LeadController extends BaseController
     // تحويل المهتم من الأوبريشن للأخصائي — يدوي، الأوبريشن يختار الأخصائي بنفسه
     public function assignSpecialist(Request $request, int $id): JsonResponse
     {
+        abort_unless($request->user()->canAssignSpecialist(), 403, 'تغيير الأخصائي للأوبريشن والأدمن بس');
         $data = $request->validate([
             'broker_employee_id' => 'required|exists:employees,id',
         ]);

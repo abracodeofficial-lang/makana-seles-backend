@@ -356,6 +356,7 @@ class LeadRequestController extends BaseController
     public function handover(Request $request, int $id): JsonResponse
     {
         $r = LeadRequest::with('lead', 'property:id,property_code')->findOrFail($id);
+        abort_unless($request->user()->canAssignSpecialist($r), 403, 'تغيير الأخصائي للأوبريشن والأدمن بس');
         $data = $request->validate(['broker_employee_id' => 'required|exists:employees,id'], [
             'broker_employee_id.required' => 'اختار الأخصائي',
         ]);

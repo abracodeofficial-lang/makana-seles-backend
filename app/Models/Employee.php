@@ -214,6 +214,21 @@ class Employee extends Authenticatable
         return (bool) $this->is_specialist && !$this->hasPermission('leads', 'approve') && !$this->isAdmin();
     }
 
+    // تحديد/تغيير أخصائي الطلب: الأدمن وفريق الأوبريشن بس. (الأخصائي لأ، إلا إذا هو نفسه أوبريشن هالطلب)
+    public function canAssignSpecialist(?LeadRequest $r = null): bool
+    {
+        if ($this->isAdmin()) return true;
+        if ($r && $r->operation_employee_id && (int) $r->operation_employee_id === (int) $this->id) return true;
+        return !$this->is_specialist && $this->inOperationTeam();
+    }
+
+    private function inOperationTeam(): bool
+    {
+        return $this->operationTeam ??= OperationPropertyTypeAssignment::where('employee_id', $this->id)->exists()
+            || LeadRequest::where('operation_employee_id', $this->id)->exists();
+    }
+    private ?bool $operationTeam = null;
+
     // الاسم للعرض: الأول والأخير بس، والمركب بيضل كامل (نفس shortName بالواجهة)
     public function getShortNameAttribute(): string
     {

@@ -214,6 +214,13 @@ class Employee extends Authenticatable
         return (bool) $this->is_specialist && !$this->hasPermission('leads', 'approve') && !$this->isAdmin();
     }
 
+    // بيشوف مهتمينه هو بس. المدير واللي عنده اعتماد المهتمين بيشوفوا الكل، والأخصائي مقيّد بطلباته من SpecialistScope
+    public function ownLeadsOnly(): bool
+    {
+        return $this->ownLeads ??= !$this->hasPermission('leads', 'approve') && !$this->isAdmin() && !$this->is_specialist;
+    }
+    private ?bool $ownLeads = null;
+
     // تحديد/تغيير أخصائي الطلب: الأدمن وفريق الأوبريشن بس. (الأخصائي لأ، إلا إذا هو نفسه أوبريشن هالطلب)
     public function canAssignSpecialist(?LeadRequest $r = null): bool
     {

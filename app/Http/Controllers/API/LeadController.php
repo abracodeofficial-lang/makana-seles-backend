@@ -20,6 +20,7 @@ class LeadController extends BaseController
 
     public function applyFilters($query, Request $request)
     {
+        $query->visibleTo(auth()->user()); // كل موظف مهتمينه بس، بالجدول والأرقام والتصدير والرسائل الجماعية
         if ($request->search)        $query->where(function($q) use ($request) {
             $q->where('name','like',"%{$request->search}%")
               ->orWhere('phone','like','%' . \App\Support\Phone::strip($request->search) . '%')
@@ -116,6 +117,7 @@ class LeadController extends BaseController
         $bySpecialist = Employee::whereIn('id', $spIds)->orderBy('full_name')->get(['id', 'full_name'])
             ->map(fn($e) => ['id' => $e->id, 'label' => $e->short_name, 'count' => (int) ($spCounts[$e->id] ?? 0)])->values();
 
+        $ownOnly = $request->user()->ownLeadsOnly();
         return response()->json([
             'status'        => true,
             'stats'         => $stats,
@@ -125,7 +127,8 @@ class LeadController extends BaseController
             'by_applicant'  => $byApplicant,
             'by_follow_up'  => $byFollowUp,
             'by_type'       => $byType,
-            'by_operation'  => $byOperation,
+            'by_operation'  => $ownOnly ? [] : $byOperation,
+            'own_only'      => $ownOnly,
             'by_specialist' => $bySpecialist,
             'data'          => $query->latest()->latest('id')->paginate(15)->toArray(),
         ]);

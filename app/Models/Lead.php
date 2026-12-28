@@ -70,6 +70,13 @@ class Lead extends Model
         return $this->visits()->latest('visit_date')->first();
     }
 
+    // مهتمين الموظف: هو الأوبريشن على المهتم أو على أي طلب من طلباته، أو الطلب مسلّم إله
+    public function scopeVisibleTo($q, ?Employee $u)
+    {
+        if (!$u?->ownLeadsOnly()) return $q;
+        return $q->where(fn($w) => $w->where('leads.operation_employee_id', $u->id)
+            ->orWhereHas('requests', fn($r) => $r->where(fn($x) => $x->where('operation_employee_id', $u->id)->orWhere('broker_employee_id', $u->id))));
+    }
     public function scopeOpen($q)            { return $q->where('request_status', 'مفتوح'); }
     public function scopeSeriousOnly($q)     { return $q->where('classification', 'جاد'); }
     public function scopeFollowUpToday($q)   { return $q->whereDate('follow_up_date', today()); }

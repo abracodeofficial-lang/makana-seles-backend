@@ -71,7 +71,7 @@ Route::prefix('lookup')->group(function () {
 // ============================================================
 // كل الروتات التالية تحتاج Sanctum Token
 // ============================================================
-Route::middleware(['auth:sanctum', \App\Http\Middleware\SpecialistScope::class])->group(function () {
+Route::middleware(['auth:sanctum', \App\Http\Middleware\SpecialistScope::class, \App\Http\Middleware\OwnLeadsScope::class])->group(function () {
 
     // Auth
     Route::prefix('auth')->group(function () {

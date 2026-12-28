@@ -17,6 +17,11 @@ class VisitController extends BaseController
             'assignedEmployee:id,full_name',
         ]);
 
+        $mine = fn($q) => $request->user()->ownLeadsOnly()
+            ? $q->where(fn($w) => $w->where('assigned_employee_id', $request->user()->id)->orWhereHas('lead', fn($l) => $l->visibleTo($request->user())))
+            : $q;
+        $mine($query);
+
         if ($request->date)        $query->whereDate('visit_date', $request->date);
         if ($request->status)      $query->where('status', $request->status);
         if ($request->employee_id) $query->where('assigned_employee_id', $request->employee_id);
@@ -33,10 +38,10 @@ class VisitController extends BaseController
         }
 
         $stats = [
-            'total'     => Visit::count(),
-            'today'     => Visit::whereDate('visit_date', today())->count(),
-            'confirmed' => Visit::where('status','مؤكدة')->count(),
-            'done'      => Visit::where('status','تمت')->count(),
+            'total'     => $mine(Visit::query())->count(),
+            'today'     => $mine(Visit::query())->whereDate('visit_date', today())->count(),
+            'confirmed' => $mine(Visit::query())->where('status','مؤكدة')->count(),
+            'done'      => $mine(Visit::query())->where('status','تمت')->count(),
         ];
 
         return response()->json(['status'=>true,'stats'=>$stats,'data'=>$query->paginate($upcoming ? 100 : 15)->toArray()]);

@@ -77,7 +77,7 @@ class OwnerBoardController extends BaseController
             'property_type'       => $p->propertyType?->name,
             'direction'           => $p->direction,
             'price'               => (float) $p->listed_price,
-            'price_label'         => PriceCategories::forPrice((float) $p->listed_price),
+            'price_label'         => PriceCategories::forProperty($p),
             'status'              => $p->status,
             'marketing_agreement' => $p->marketing_agreement ?: null,
             'accepted'            => $p->workflow_status === PublishState::PUBLISHED, // وافق عليها المدير بصفحة النشر
@@ -85,7 +85,7 @@ class OwnerBoardController extends BaseController
     }
 
     private const PROPERTY_COLUMNS = ['id', 'owner_id', 'name', 'property_code', 'property_type_id', 'direction',
-        'listed_price', 'status', 'marketing_agreement', 'workflow_status'];
+        'listed_price', 'price_category', 'total_area', 'status', 'marketing_agreement', 'workflow_status'];
 
     // GET /api/owner-board?employee_id= (للمدير: فاضي = الكل، none = بدون موظف)
     public function index(Request $request): JsonResponse

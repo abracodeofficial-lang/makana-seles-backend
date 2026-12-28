@@ -59,6 +59,9 @@ class PropertyController extends BaseController
         return $data;
     }
 
+    private const STATUSES = ['متاح', 'محجوز', 'مباع'];
+    private const ADVERTISER_ROLES = ['مالك', 'وكيل', 'وسيط', 'مطور'];
+
     // النص الحر هو المصدر، والرقم بينحسب منه. طلب بالرقم بس (تبويب قديم مفتوح) بيلغي النص القديم
     private function resolveArea(array $data): array
     {
@@ -112,6 +115,10 @@ class PropertyController extends BaseController
         if ($request->price_min)         $query->where('listed_price', '>=', $request->price_min);
         if ($request->price_max)         $query->where('listed_price', '<=', $request->price_max);
         if ($request->code)              $query->matchCode($request->code);
+        if ($owners && $request->advertiser_role) {
+            $request->advertiser_role === 'none' ? $query->whereNull('advertiser_role') : $query->where('advertiser_role', $request->advertiser_role);
+        }
+        if ($request->created_by)        $request->created_by === 'none' ? $query->whereNull('created_by') : $query->where('created_by', $request->created_by);
         \App\Support\PriceCategories::apply($query, $request->price_range);
         \App\Support\PublishState::apply($query, $request->publish_state);
 
@@ -163,6 +170,20 @@ class PropertyController extends BaseController
         $byPublish = collect(\App\Support\PublishState::STATES)
             ->map(fn($s, $k) => ['key' => $k, 'label' => $s['label'], 'count' => (int) ($pubCounts[$s['workflow']] ?? 0)])->values();
 
+        // عدد العقارات حسب عمود، وكل قسم بيتجاهل فلتره
+        $countBy  = fn(string $col) => $baseWithout($col)->selectRaw("$col as k, count(*) as count")->groupBy($col)->get()->mapWithKeys(fn($r) => [$r->k ?? 'none' => (int) $r->count]);
+        $statuses = $countBy('status');
+        $byStatus = collect(self::STATUSES)->map(fn($v) => ['id' => $v, 'label' => $v, 'count' => $statuses[$v] ?? 0])->values();
+        $byPrice  = collect(\App\Support\PriceCategories::LABELS)
+            ->map(fn($label, $k) => ['id' => $k, 'label' => $label, 'count' => \App\Support\PriceCategories::apply($baseWithout('price_range'), $k)->count()])->values();
+        // صفة المالك من بياناته، فبتوصل بس للي بيشوف الملاك
+        $roles    = $this->seesOwners() ? $countBy('advertiser_role') : collect();
+        $byRole   = collect(self::ADVERTISER_ROLES)->map(fn($v) => ['id' => $v, 'label' => $v, 'count' => $roles[$v] ?? 0])
+            ->push(['id' => 'none', 'label' => 'بدون صفة', 'count' => $roles['none'] ?? 0])->values();
+        $creators = $countBy('created_by');
+        $names    = \App\Models\Employee::withTrashed()->whereIn('id', $creators->keys()->filter(fn($k) => $k !== 'none'))->pluck('full_name', 'id');
+        $byCreator = $creators->map(fn($n, $k) => ['id' => (string) $k, 'label' => $k === 'none' ? 'بدون موظف' : ($names[$k] ?? "#$k"), 'count' => $n])->sortByDesc('count')->values();
+
         $page = $query->latest()->paginate(12);
         $this->hideOwners($page->getCollection());
         \App\Support\PublishState::attach($page->getCollection());
@@ -173,6 +194,10 @@ class PropertyController extends BaseController
             'by_type'      => $byType,
             'by_direction' => $byDirection,
             'by_publish'   => $byPublish,
+            'by_status'    => $byStatus,
+            'by_price'     => $byPrice,
+            'by_role'      => $this->seesOwners() ? $byRole : [],
+            'by_creator'   => $byCreator,
             'data'         => $page->toArray(),
         ]);
     }

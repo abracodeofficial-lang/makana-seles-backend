@@ -585,7 +585,7 @@ class LeadRequestController extends BaseController
         'plot_number', 'plan_number', 'map_url', 'listed_price', 'price_per_meter', 'trial_publish_date', 'status',
         'rooms_count', 'bathrooms_count', 'halls_count', 'floors_count', 'building_age', 'parking', 'is_furnished', 'has_pool', 'has_garden',
         'has_elevator', 'rental_status', 'annual_income', 'street_width', 'direction', 'facade', 'latitude', 'longitude', 'description',
-        'units_count', 'kitchen_type', 'street_width_2', 'rental_info', 'contract_duration', 'electricity_meters', 'payment_methods', 'nearby_places', 'available_documents',
+        'dimensions', 'units_count', 'kitchen_type', 'street_width_2', 'rental_info', 'contract_duration', 'electricity_meters', 'payment_methods', 'nearby_places', 'available_documents',
     ];
 
     // GET /api/lead-requests/{id}/property — تفاصيل عقار الطلب (الأخصائي: طلباته بس، بيتأكد منها SpecialistScope)

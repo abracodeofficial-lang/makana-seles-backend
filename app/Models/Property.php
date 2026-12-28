@@ -39,7 +39,7 @@ class Property extends Model
         'is_opportunity', 'sign_suitable', 'sign_status', 'published_site', 'published_aqar', 'published_bayut', 'designs_url', 'brochure_url', 'tiktok_url',
         'marketing_agreement', 'deed_number', 'brokerage_contract_number', 'brokerage_contract_expiry', 'ad_license_url', 'commission_included',
         'commission_amount', 'price_update_date', 'has_deal_90d', 'licenses_90d',
-        'street_width_2', 'kitchen_type', 'electricity_meters', 'payment_methods', 'available_documents',
+        'street_width_2', 'kitchen_type', 'electricity_meters', 'payment_methods', 'available_documents', 'unit_models', 'warranties',
     ];
 
     // أكواد قبل التبديل — للرجوع إلها بقاعدة البيانات بس
@@ -54,6 +54,7 @@ class Property extends Model
 
     protected $casts = [
         'is_verified'      => 'boolean',
+        'unit_models'      => 'array',
         'ad_license_expiry' => 'date:Y-m-d',
         'brokerage_contract_expiry' => 'date:Y-m-d',
         'commission_included' => 'boolean',
@@ -88,6 +89,15 @@ class Property extends Model
         'latitude'         => 'decimal:7',
         'longitude'        => 'decimal:7',
     ];
+
+    // نماذج الوحدات: النموذج اللي ما فيه غير الاسم ما بينحفظ
+    public function setUnitModelsAttribute($value): void
+    {
+        $rows = collect(is_array($value) ? $value : [])->map(fn($m) => array_filter(array_map(
+            fn($v) => is_scalar($v) ? trim((string) $v) : '', array_intersect_key((array) $m, array_flip(['name', 'area', 'floor', 'contents', 'price']))), fn($v) => $v !== ''))
+            ->filter(fn($m) => array_diff_key($m, ['name' => 1]))->values();
+        $this->attributes['unit_models'] = $rows->isEmpty() ? null : $rows->toJson(JSON_UNESCAPED_UNICODE);
+    }
 
     public function owner(): BelongsTo            { return $this->belongsTo(Owner::class); }
     public function propertyType(): BelongsTo     { return $this->belongsTo(PropertyType::class)->withTrashed(); }

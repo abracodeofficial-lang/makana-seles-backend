@@ -126,7 +126,7 @@ class LookupController extends Controller
 
     public function interestLevelsIndex()
     {
-        $levels = InterestLevel::sorted()->get(['id', 'key', 'name', 'color', 'is_active']);
+        $levels = InterestLevel::sorted()->get(['id', 'key', 'name', 'color', 'is_active', 'target_percent']);
         if (Gate::allows('settings.write')) {
             $counts = Lead::whereNotNull('update_status')->selectRaw('update_status, count(*) as c')->groupBy('update_status')->pluck('c', 'update_status');
             $levels->each(fn($l) => $l->setAttribute('leads_count', (int) ($counts[$l->name] ?? 0)));
@@ -141,7 +141,8 @@ class LookupController extends Controller
             'name'      => ['required', 'string', 'max:100', Rule::unique('interest_levels', 'name')->ignore($id)],
             'color'     => ['required', Rule::in(InterestLevel::COLORS)],
             'is_active' => 'boolean',
-        ], ['name.required' => 'اسم الدرجة مطلوب', 'name.unique' => 'في درجة بنفس الاسم', 'color.required' => 'اختار لون', 'color.in' => 'اختار لون من القائمة']);
+            'target_percent' => 'sometimes|nullable|integer|between:1,100',
+        ], ['target_percent.*' => 'التارجت لازم يكون رقم من 1 إلى 100', 'name.required' => 'اسم الدرجة مطلوب', 'name.unique' => 'في درجة بنفس الاسم', 'color.required' => 'اختار لون', 'color.in' => 'اختار لون من القائمة']);
     }
 
     public function interestLevelsStore(Request $request)

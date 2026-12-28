@@ -89,8 +89,7 @@ class PropertyController extends BaseController
         $owners = $this->seesOwners();
         if ($request->search)       $query->where(function($q) use ($request, $owners) {
             $q->where('name', 'like', "%{$request->search}%")
-              ->orWhere('property_code', 'like', "%{$request->search}%")
-              ->orWhere('trial_property_code', 'like', "%{$request->search}%")
+              ->orWhere(fn($w) => $w->matchCode($request->search))
               ->orWhere('license_number', 'like', "%{$request->search}%")
               ->orWhere('plan_number', 'like', "%{$request->search}%")
               ->orWhere('plot_number', 'like', "%{$request->search}%")
@@ -112,7 +111,7 @@ class PropertyController extends BaseController
         if ($request->filled('has_brokerage_contract')) $query->where('has_brokerage_contract', (bool) $request->has_brokerage_contract);
         if ($request->price_min)         $query->where('listed_price', '>=', $request->price_min);
         if ($request->price_max)         $query->where('listed_price', '<=', $request->price_max);
-        if ($request->code)              $query->where(fn($q) => $q->where('property_code', 'like', "%{$request->code}%")->orWhere('trial_property_code', 'like', "%{$request->code}%"));
+        if ($request->code)              $query->matchCode($request->code);
         \App\Support\PriceCategories::apply($query, $request->price_range);
         \App\Support\PublishState::apply($query, $request->publish_state);
 
@@ -337,7 +336,7 @@ class PropertyController extends BaseController
         $property = PropertyCode::locked(function () use ($data) {
             $code = PropertyCode::next((int) $data['marketing_type_id'], $data['marketing_agreement'] ?? null);
             $data['description'] = PropertyCode::inDescription($data['description'] ?? null, $code);
-            return Property::create(['trial_property_code' => $code] + $data);
+            return Property::create(['property_code' => $code] + $data);
         });
         // العقار المكتمل بيروح لمراجعة المدير لحاله (اللي مش جاهز بينحفظ كمسودة)
         app(\App\Services\Publishing\PublicationService::class)->submitForReview($property, $request->user());
@@ -413,14 +412,17 @@ class PropertyController extends BaseController
             'status'             => 'sometimes|required|in:متاح,محجوز,مباع',
         ]);
         $agreement = $property->marketing_agreement;
-        $property->update($this->fillDefaults($this->resolveArea($request->except(array_merge(['property_code', 'trial_property_code', 'created_by'], $canStatus ? [] : ['status'])))));
-        // الكود مقفول: بيتغير بس لما يتغير نوع التسويق (F)، أو لعقار قديم بدون كود
-        if (!$property->trial_property_code && $property->marketing_type_id) {
-            PropertyCode::locked(fn() => $property->update(['trial_property_code' => PropertyCode::next((int) $property->marketing_type_id, $property->marketing_agreement)]));
-        } elseif ($property->trial_property_code && $property->marketing_agreement !== $agreement) {
-            $property->update(['trial_property_code' => PropertyCode::withFlag($property->trial_property_code, $property->marketing_agreement)]);
+        $property->update($this->fillDefaults($this->resolveArea($request->except(array_merge(['property_code', 'legacy_property_code', 'created_by'], $canStatus ? [] : ['status'])))));
+        // الكود مقفول: بيتغير بس لما يتغير نوع التسويق (F)، أو لعقار لسا على الكود القديم وانحطت فئته
+        if (!PropertyCode::valid($property->property_code)) {
+            if ($property->marketing_type_id) PropertyCode::locked(fn() => $property->update([
+                'legacy_property_code' => $property->legacy_property_code ?: $property->property_code,
+                'property_code'        => PropertyCode::next((int) $property->marketing_type_id, $property->marketing_agreement),
+            ]));
+        } elseif ($property->marketing_agreement !== $agreement) {
+            $property->update(['property_code' => PropertyCode::withFlag($property->property_code, $property->marketing_agreement)]);
         }
-        $property->update(['description' => PropertyCode::inDescription($property->description, $property->trial_property_code)]);
+        if (PropertyCode::valid($property->property_code)) $property->update(['description' => PropertyCode::inDescription($property->description, $property->property_code)]);
         return $this->success($property->fresh(['owner', 'propertyType', 'city']), 'تم تحديث العقار');
     }
 

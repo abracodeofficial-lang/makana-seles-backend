@@ -13,7 +13,7 @@ class SpecialistScope
     private const HIDDEN = ['operation_status', 'created_by', 'update_notes', 'by_operation'];
 
     // أي عقار جوا طلب أو زيارة بيوصله بهالحقول بس — بدون المالك والعمولة والصك وباقي الأقسام
-    private const PROPERTY_KEYS = ['id', 'property_code', 'trial_property_code', 'name', 'property_type_id', 'city_id', 'neighborhood_id',
+    private const PROPERTY_KEYS = ['id', 'property_code', 'name', 'property_type_id', 'city_id', 'neighborhood_id',
         'listed_price', 'status', 'map_url', 'property_type', 'city', 'neighborhood'];
 
     public function handle(Request $request, Closure $next)

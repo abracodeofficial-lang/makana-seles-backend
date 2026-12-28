@@ -44,7 +44,7 @@ class PublishingController extends BaseController
         $base = function () use ($request) {
             $q = Property::query();
             if ($s = $request->search) {
-                $q->where(fn($w) => $w->where('name', 'like', "%$s%")->orWhere('property_code', 'like', "%$s%")->orWhere('license_number', 'like', "%$s%"));
+                $q->where(fn($w) => $w->where('name', 'like', "%$s%")->orWhere(fn($c) => $c->matchCode($s))->orWhere('license_number', 'like', "%$s%"));
             }
             return $q;
         };

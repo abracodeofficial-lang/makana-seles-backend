@@ -15,7 +15,7 @@ class Property extends Model
     public const OPPORTUNITY_RATING = 4.3;
 
     protected $fillable = [
-        'property_code', 'trial_property_code', 'trial_publish_date','name', 'property_type_id', 'marketing_type_id',
+        'property_code', 'legacy_property_code', 'trial_publish_date','name', 'property_type_id', 'marketing_type_id',
         'usage_type_id', 'status', 'is_verified', 'source',
         'listed_price', 'net_price', 'price_per_meter', 'market_price_3months',
         'market_price_note', 'discount_amount',
@@ -41,6 +41,16 @@ class Property extends Model
         'commission_amount', 'price_update_date', 'has_deal_90d', 'licenses_90d',
         'street_width_2', 'kitchen_type', 'electricity_meters', 'payment_methods', 'available_documents',
     ];
+
+    // أكواد قبل التبديل — للرجوع إلها بقاعدة البيانات بس
+    protected $hidden = ['legacy_property_code', 'trial_property_code'];
+
+    // بحث بالكود. القديم (RE-2026-017 أو 017) بيضل يوصّل لعقاره
+    public function scopeMatchCode($q, string $s)
+    {
+        return $q->where(fn($w) => $w->where('property_code', 'like', "%{$s}%")
+            ->orWhere('legacy_property_code', 'like', "{$s}%")->orWhere('legacy_property_code', 'like', "%-{$s}"));
+    }
 
     protected $casts = [
         'is_verified'      => 'boolean',

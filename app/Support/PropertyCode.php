@@ -21,12 +21,18 @@ class PropertyCode
         [$last, $max] = $project ? self::PROJECT : self::INDIVIDUAL;
 
         // المحذوف كمان محسوب، حتى الكود ما يرجع لعقار تاني
-        $used = Property::withTrashed()->whereNotNull('trial_property_code')->pluck('trial_property_code')
+        $used = Property::withTrashed()->where('property_code', 'not like', 'RE-%')->pluck('property_code')
             ->map(fn($c) => (int) preg_replace('/\D+/', '', (string) $c))->flip();
         for ($n = $last + 1; $n <= $max; $n++) {
             if (!isset($used[$n])) return self::withFlag((string) $n, $agreement);
         }
         abort(422, 'خلصت أكواد هالفئة');
+    }
+
+    // على القاعدة؟ (القديم RE-2026-xxx لأ)
+    public static function valid(?string $code): bool
+    {
+        return (bool) preg_match('/^F?[1-7]\d{3}$/', (string) $code);
     }
 
     // الـ F بتلحق نوع التسويق والرقم ثابت. أي كود تاني بيضل زي ما هو

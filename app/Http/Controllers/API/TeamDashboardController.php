@@ -189,7 +189,7 @@ class TeamDashboardController extends BaseController
             ->orderByDesc('created_at')->orderByDesc('id')->get(['lead_request_id', 'body', 'channel', 'created_at', 'employee_id'])
             ->unique('lead_request_id')->keyBy('lead_request_id');
         $requests = $req()->where(fn($w) => $w->where('operation_employee_id', $id)->orWhere('broker_employee_id', $id))
-            ->with(['lead:id,lead_code,name,phone', 'property:id,property_code,trial_property_code,name',
+            ->with(['lead:id,lead_code,name,phone', 'property:id,property_code,name',
                     'operationEmployee:id,full_name', 'brokerEmployee:id,full_name'])
             ->orderByRaw("CASE WHEN request_status = 'مغلق' THEN 1 ELSE 0 END")
             ->orderByRaw('follow_up_date IS NULL')->orderBy('follow_up_date')->orderByDesc('updated_at')
@@ -212,7 +212,7 @@ class TeamDashboardController extends BaseController
 
         // سجل نشاطه بالفترة: كل سطر كتبه أو عمله على الطلبات
         $timeline = LeadRequestUpdate::where('employee_id', $id)->whereBetween('created_at', $range)
-            ->with(['request:id,lead_id,property_id', 'request.lead:id,lead_code,name', 'request.property:id,property_code,trial_property_code'])
+            ->with(['request:id,lead_id,property_id', 'request.lead:id,lead_code,name', 'request.property:id,property_code'])
             ->orderByDesc('created_at')->orderByDesc('id')->limit(400)
             ->get(['id', 'lead_request_id', 'type', 'channel', 'body', 'next_follow_up_date', 'created_at', 'edited_at'])
             ->map(fn($x) => [
@@ -234,7 +234,7 @@ class TeamDashboardController extends BaseController
         $last = LeadRequestUpdate::where('employee_id', $id)->where('type', 'note')->max('created_at');
 
         $visits = Visit::where('assigned_employee_id', $id)->whereBetween('visit_date', [$from, $to])
-            ->with(['lead:id,lead_code,name,phone', 'property:id,property_code,trial_property_code,name'])
+            ->with(['lead:id,lead_code,name,phone', 'property:id,property_code,name'])
             ->orderByDesc('visit_date')->orderByDesc('visit_time')->limit(200)
             ->get(['id', 'visit_code', 'lead_id', 'property_id', 'visit_date', 'visit_time', 'status', 'location', 'notes']);
 

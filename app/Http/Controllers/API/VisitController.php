@@ -65,7 +65,7 @@ class VisitController extends BaseController
         $name = trim($data['name']);
         unset($data['name']);
         $property = !empty($data['property_id']) ? Property::find($data['property_id']) : null;
-        $code = $property ? ($property->trial_property_code ?: $property->property_code) : null;
+        $code = $property ? $property->property_code : null;
         if ($property && empty($data['location'])) $data['location'] = "{$property->name} — {$code}";
         $visit = Visit::create($data);
 

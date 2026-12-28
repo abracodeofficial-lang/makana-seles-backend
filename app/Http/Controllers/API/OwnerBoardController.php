@@ -72,7 +72,7 @@ class OwnerBoardController extends BaseController
         return [
             'id'                  => $p->id,
             'name'                => $p->name,
-            'code'                => $p->trial_property_code ?: $p->property_code,
+            'code'                => $p->property_code,
             'property_type_id'    => $p->property_type_id,
             'property_type'       => $p->propertyType?->name,
             'direction'           => $p->direction,
@@ -84,7 +84,7 @@ class OwnerBoardController extends BaseController
         ];
     }
 
-    private const PROPERTY_COLUMNS = ['id', 'owner_id', 'name', 'property_code', 'trial_property_code', 'property_type_id', 'direction',
+    private const PROPERTY_COLUMNS = ['id', 'owner_id', 'name', 'property_code', 'property_type_id', 'direction',
         'listed_price', 'status', 'marketing_agreement', 'workflow_status'];
 
     // GET /api/owner-board?employee_id= (للمدير: فاضي = الكل، none = بدون موظف)

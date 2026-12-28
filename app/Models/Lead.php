@@ -15,7 +15,7 @@ class Lead extends Model
     protected $fillable = [
         'lead_code', 'name', 'phone',
         'applicant_type', 'source',
-        'property_type_id', 'direction', 'trial_added_date', 'city_id', 'neighborhood_id',
+        'property_type_id', 'direction', 'city_id', 'neighborhood_id',
         'offered_price', 'budget', 'price_category', 'is_available',
         'classification', 'seriousness_level', 'purchase_goal', 'payment_method_id',
         'operation_employee_id', 'broker_employee_id', 'created_by',
@@ -24,13 +24,15 @@ class Lead extends Model
         'follow_up_date', 'visit_date', 'visit_coordinated', 'visit_status',
     ];
 
+    // تواريخ قبل النقل — للرجوع إلها بقاعدة البيانات بس
+    protected $hidden = ['legacy_created_at', 'trial_added_date'];
+
     protected $casts = [
         'is_available'              => 'boolean',
         'visit_coordinated'         => 'boolean',
         'update_date'               => 'date',
         'follow_up_date'            => 'date',
         'visit_date'                => 'date',
-        'trial_added_date'          => 'date:Y-m-d',
         'assigned_to_specialist_at' => 'datetime',
         'budget'                    => 'decimal:2',
         'offered_price'             => 'decimal:2',

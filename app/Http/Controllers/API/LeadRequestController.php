@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 class LeadRequestController extends BaseController
 {
     public const WITH = [
-        'property:id,property_code,trial_property_code,name,property_type_id,city_id,neighborhood_id,listed_price,status,map_url',
+        'property:id,property_code,name,property_type_id,city_id,neighborhood_id,listed_price,status,map_url',
         'property.propertyType:id,name', 'property.city:id,name', 'property.neighborhood:id,name',
         'operationEmployee:id,full_name', 'brokerEmployee:id,full_name', 'handoverEmployee:id,full_name',
         'updates.employee:id,full_name', 'updates.editor:id,full_name', 'updates.revisions.editor:id,full_name',
@@ -68,7 +68,7 @@ class LeadRequestController extends BaseController
             ->where($own)
             ->with([
                 'lead:id,lead_code,name,phone,applicant_type,update_status,classification,property_type_id,direction,price_category,created_at', 'lead.propertyType:id,name',
-                'property:id,property_code,trial_property_code,name',
+                'property:id,property_code,name',
                 'operationEmployee:id,full_name', 'brokerEmployee:id,full_name',
             ])
             ->orderByDesc('created_at')->orderByDesc('id')->get()
@@ -308,7 +308,7 @@ class LeadRequestController extends BaseController
         // مهتم بدون اسم: الاسم اللي انكتب للرسالة بينحفظ بملفه (الأخصائي ما بيعدّل بيانات المهتم)
         if ($r->lead && blank($r->lead->name) && !$request->user()->isLimitedSpecialist()) $r->lead->update(['name' => trim($data['name'])]);
 
-        $code = $r->property->trial_property_code ?: $r->property->property_code;
+        $code = $r->property->property_code;
         Svc::log($r, "إرسال لوكيشن العقار {$code} للعميل على واتساب" . (!empty($data['visit_date']) ? " · الزيارة المتوقعة {$data['visit_date']}" . (!empty($data['visit_time']) ? " الساعة {$data['visit_time']}" : '') : ''));
         // إذا في زيارة محجوزة لنفس العقار، خطوة اللوكيشن فيها بتصير منجزة
         Visit::where('lead_id', $r->lead_id)->where('property_id', $r->property_id)->whereNotIn('status', Visit::CLOSED)
@@ -580,7 +580,7 @@ class LeadRequestController extends BaseController
 
     // قسمين بس من العقار: "معلومات العقار" و"التفاصيل". أي حقل تاني (المالك، العمولة، الصك، التراخيص، التقييم، التسويق) ممنوع ينضاف هون
     public const PROPERTY_DETAIL_FIELDS = [
-        'id', 'property_code', 'name', 'total_area', 'total_area_text', 'trial_property_code', 'price_category', 'location_category',
+        'id', 'property_code', 'name', 'total_area', 'total_area_text', 'price_category', 'location_category',
         'plot_number', 'plan_number', 'map_url', 'listed_price', 'price_per_meter', 'trial_publish_date', 'status',
         'rooms_count', 'bathrooms_count', 'halls_count', 'floors_count', 'building_age', 'parking', 'is_furnished', 'has_pool', 'has_garden',
         'has_elevator', 'rental_status', 'annual_income', 'street_width', 'direction', 'facade', 'latitude', 'longitude', 'description',

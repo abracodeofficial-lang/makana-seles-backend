@@ -15,7 +15,7 @@ class LeadController extends BaseController
     private const FOLLOW_UP_STATUSES = ['اليوم', 'قادم', 'متأخر'];
 
     // بيانات العقار اللي بتنعرض مع المهتم: الكود - الحي - المنطقة - السعر - النوع
-    private const PROPERTY_SUMMARY      = 'properties:id,property_code,trial_property_code,property_type_id,city_id,neighborhood_id,listed_price';
+    private const PROPERTY_SUMMARY      = 'properties:id,property_code,property_type_id,city_id,neighborhood_id,listed_price';
     private const PROPERTY_SUMMARY_RELS = ['properties.propertyType:id,name', 'properties.city:id,name', 'properties.neighborhood:id,name'];
 
     public function applyFilters($query, Request $request)
@@ -24,7 +24,7 @@ class LeadController extends BaseController
             $q->where('name','like',"%{$request->search}%")
               ->orWhere('phone','like','%' . \App\Support\Phone::strip($request->search) . '%')
               ->orWhere('lead_code','like',"%{$request->search}%")
-              ->orWhereHas('properties', fn($p) => $p->where('property_code', 'like', "%{$request->search}%"));
+              ->orWhereHas('properties', fn($p) => $p->matchCode($request->search));
         });
         if ($request->classification)    $query->where('classification', $request->classification);
         if ($request->request_status)    $query->where('request_status', $request->request_status);
@@ -127,7 +127,7 @@ class LeadController extends BaseController
             'by_type'       => $byType,
             'by_operation'  => $byOperation,
             'by_specialist' => $bySpecialist,
-            'data'          => $query->latest()->paginate(15)->toArray(),
+            'data'          => $query->latest()->latest('id')->paginate(15)->toArray(),
         ]);
     }
 
@@ -139,7 +139,7 @@ class LeadController extends BaseController
             'city:id,name',
             'operationEmployee:id,full_name',
             'brokerEmployee:id,full_name',
-        ]), $request)->latest()->get();
+        ]), $request)->latest()->latest('id')->get();
 
         return $this->success($records);
     }
@@ -149,7 +149,7 @@ class LeadController extends BaseController
         $lead = Lead::with([
             'propertyType','city','neighborhood',
             'paymentMethod','operationEmployee:id,full_name','brokerEmployee:id,full_name', // الاسم بس: سجل الموظف فيه الراتب
-            'createdBy:id,full_name','visits.property:id,name,property_code,trial_property_code','visits.assignedEmployee:id,full_name','visits.resultBy:id,full_name',
+            'createdBy:id,full_name','visits.property:id,name,property_code','visits.assignedEmployee:id,full_name','visits.resultBy:id,full_name',
             self::PROPERTY_SUMMARY, ...self::PROPERTY_SUMMARY_RELS,
         ])->findOrFail($id);
         // مهتم ما إله طلبات لسا → ننشئله (طلب لكل عقار مربوط أو طلب عام)
@@ -163,9 +163,6 @@ class LeadController extends BaseController
     }
 
     private const TRIAL_DATE_MESSAGES = [
-        'trial_added_date.date_format'     => 'تاريخ الإضافة التجريبي لازم يكون تاريخ صحيح',
-        'trial_added_date.after_or_equal'  => 'تاريخ الإضافة التجريبي قديم كتير',
-        'trial_added_date.before_or_equal' => 'تاريخ الإضافة التجريبي ما بصير يكون بالمستقبل',
     ];
 
     public function store(Request $request): JsonResponse
@@ -177,7 +174,6 @@ class LeadController extends BaseController
             'source'                => 'required|string',
             'property_type_id'      => 'nullable|exists:property_types,id',
             'direction'             => ['nullable', \Illuminate\Validation\Rule::in(\App\Support\Directions::ALLOWED)],
-            'trial_added_date'      => 'nullable|date_format:Y-m-d|after_or_equal:2000-01-01|before_or_equal:today',
             'city_id'               => 'nullable|exists:cities,id',
             'neighborhood_id'       => 'nullable|exists:neighborhoods,id',
             'offered_price'         => 'nullable|numeric',
@@ -233,7 +229,6 @@ class LeadController extends BaseController
             'update_status'  => ['nullable', \Illuminate\Validation\Rule::in(\App\Models\InterestLevel::allowed(Lead::whereKey($id)->value('update_status')))],
             'update_date'    => 'nullable|date',
             'follow_up_date' => 'nullable|date',
-            'trial_added_date' => 'nullable|date_format:Y-m-d|after_or_equal:2000-01-01|before_or_equal:today',
             'property_ids'   => 'nullable|array',
             'property_ids.*' => 'integer|exists:properties,id',
         ], self::TRIAL_DATE_MESSAGES);
@@ -291,17 +286,18 @@ class LeadController extends BaseController
         $code = trim((string) $request->query('code', ''));
         if ($code === '') return $this->error('اكتب كود العقار', 422);
 
-        $columns = ['id', 'property_code', 'trial_property_code', 'property_type_id', 'city_id', 'neighborhood_id', 'listed_price'];
+        $columns = ['id', 'property_code', 'property_type_id', 'city_id', 'neighborhood_id', 'listed_price'];
         $with    = ['propertyType:id,name', 'city:id,name', 'neighborhood:id,name'];
 
-        $property = Property::with($with)->where('property_code', $code)->first($columns)
-            // أو بالكود التجريبي (بدون فرق بالأحرف الكبيرة/الصغيرة)
-            ?? Property::with($with)->whereRaw('LOWER(trial_property_code) = ?', [mb_strtolower($code)])->first($columns)
+        $find = fn() => Property::with($with);
+        $property = $find()->whereRaw('LOWER(property_code) = ?', [mb_strtolower($code)])->first($columns)
             // الـ F ممكن تنضاف أو تنشال مع نوع التسويق، والرقم نفسه
-            ?? (preg_match('/^f?(\d{4})$/i', $code, $m) ? Property::with($with)->whereIn('trial_property_code', [$m[1], 'F' . $m[1]])->first($columns) : null);
-        // لو كتب آخر الكود بس (مثلاً 015) وفي عقار واحد بينتهي فيه
+            ?? (preg_match('/^f?(\d{4})$/i', $code, $m) ? $find()->whereIn('property_code', [$m[1], 'F' . $m[1]])->first($columns) : null)
+            // الكود القديم كامل
+            ?? $find()->whereRaw('LOWER(legacy_property_code) = ?', [mb_strtolower($code)])->first($columns);
+        // آخر الكود بس (مثلاً 015) وفي عقار واحد بينتهي فيه
         if (!$property) {
-            $matches = Property::with($with)->where('property_code', 'like', '%' . $code)->limit(2)->get($columns);
+            $matches = $find()->where(fn($w) => $w->where('property_code', 'like', '%' . $code)->orWhere('legacy_property_code', 'like', '%-' . $code))->limit(2)->get($columns);
             if ($matches->count() === 1) $property = $matches->first();
         }
         if (!$property) return $this->error('ما في عقار بهاد الكود', 404);
@@ -309,7 +305,7 @@ class LeadController extends BaseController
         return $this->success($property);
     }
 
-    // GET /api/leads/property-suggest?q=7 — اقتراحات أثناء الكتابة (اللي بيبلّش فيها الكود التجريبي أول، بعدين اللي فيها الكود)
+    // GET /api/leads/property-suggest?q=7 — اقتراحات أثناء الكتابة (اللي بيبلّش فيها الكود أول)
     public function propertySuggest(Request $request): JsonResponse
     {
         $q = mb_strtolower(trim((string) $request->query('q', '')));
@@ -317,16 +313,12 @@ class LeadController extends BaseController
 
         $like = str_replace(['\\', '%', '_'], ['\\\\', '\%', '\_'], $q);
         $items = Property::with(['propertyType:id,name', 'city:id,name', 'neighborhood:id,name'])
-            ->where(function ($w) use ($like) {
-                $w->whereRaw('LOWER(trial_property_code) LIKE ?', [$like . '%'])
-                  ->orWhereRaw('LOWER(trial_property_code) LIKE ?', ['f' . $like . '%'])
-                  ->orWhereRaw('LOWER(property_code) LIKE ?', ['%' . $like . '%']);
-            })
-            ->orderByRaw('CASE WHEN LOWER(trial_property_code) LIKE ? THEN 0 WHEN LOWER(property_code) LIKE ? THEN 1 ELSE 2 END', [$like . '%', $like . '%'])
-            ->orderByRaw('LENGTH(COALESCE(trial_property_code, property_code))')
-            ->orderBy('trial_property_code')
+            ->matchCode($like)
+            ->orderByRaw('CASE WHEN LOWER(property_code) LIKE ? OR LOWER(property_code) LIKE ? THEN 0 ELSE 1 END', [$like . '%', 'f' . $like . '%'])
+            ->orderByRaw('LENGTH(property_code)')
+            ->orderBy('property_code')
             ->limit(10)
-            ->get(['id', 'property_code', 'trial_property_code', 'property_type_id', 'city_id', 'neighborhood_id', 'listed_price']);
+            ->get(['id', 'property_code', 'property_type_id', 'city_id', 'neighborhood_id', 'listed_price']);
 
         return $this->success($items);
     }

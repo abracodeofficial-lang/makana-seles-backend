@@ -9,8 +9,8 @@ class InterestLevel extends Model
 {
     public const COLORS = ['green', 'blue', 'purple', 'amber', 'teal', 'red', 'gray'];
 
-    protected $fillable = ['name', 'color', 'sort_order', 'is_active', 'target_percent'];
-    protected $casts    = ['is_active' => 'boolean', 'sort_order' => 'integer', 'target_percent' => 'integer'];
+    protected $fillable = ['name', 'color', 'sort_order', 'is_active'];
+    protected $casts    = ['is_active' => 'boolean', 'sort_order' => 'integer'];
 
     public function scopeSorted($q) { return $q->orderBy('sort_order')->orderBy('id'); }
 

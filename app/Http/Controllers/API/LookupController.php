@@ -7,7 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
-use App\Models\{City, InterestLevel, Lead, Neighborhood, PropertyType, Shift, LeaveType, AttendanceSetting, PermissionDuration};
+use App\Models\{BoardTarget, City, InterestLevel, Lead, Neighborhood, PropertyType, Shift, LeaveType, AttendanceSetting, PermissionDuration};
 
 class LookupController extends Controller
 {
@@ -122,11 +122,28 @@ class LookupController extends Controller
         return response()->json(['status' => true, 'message' => 'تم الحذف']);
     }
 
+    // ── هدف بطاقات لوحتي ───────────────────────────────────
+
+    public function boardTargetsIndex()
+    {
+        return response()->json(['status' => true, 'data' => BoardTarget::values()]);
+    }
+
+    public function boardTargetsUpdate(Request $request)
+    {
+        $data = $request->validate(
+            collect(BoardTarget::KEYS)->mapWithKeys(fn($k) => [$k => 'sometimes|nullable|numeric|between:0.1,100'])->all(),
+            ['*' => 'الهدف لازم يكون رقم من 0.1 إلى 100']
+        );
+        foreach ($data as $key => $percent) BoardTarget::updateOrCreate(['key' => $key], ['percent' => $percent]);
+        return response()->json(['status' => true, 'data' => BoardTarget::values()]);
+    }
+
     // ── درجات الاهتمام ───────────────────────────────────────
 
     public function interestLevelsIndex()
     {
-        $levels = InterestLevel::sorted()->get(['id', 'key', 'name', 'color', 'is_active', 'target_percent']);
+        $levels = InterestLevel::sorted()->get(['id', 'key', 'name', 'color', 'is_active']);
         if (Gate::allows('settings.write')) {
             $counts = Lead::whereNotNull('update_status')->selectRaw('update_status, count(*) as c')->groupBy('update_status')->pluck('c', 'update_status');
             $levels->each(fn($l) => $l->setAttribute('leads_count', (int) ($counts[$l->name] ?? 0)));
@@ -141,8 +158,7 @@ class LookupController extends Controller
             'name'      => ['required', 'string', 'max:100', Rule::unique('interest_levels', 'name')->ignore($id)],
             'color'     => ['required', Rule::in(InterestLevel::COLORS)],
             'is_active' => 'boolean',
-            'target_percent' => 'sometimes|nullable|integer|between:1,100',
-        ], ['target_percent.*' => 'التارجت لازم يكون رقم من 1 إلى 100', 'name.required' => 'اسم الدرجة مطلوب', 'name.unique' => 'في درجة بنفس الاسم', 'color.required' => 'اختار لون', 'color.in' => 'اختار لون من القائمة']);
+        ], ['name.required' => 'اسم الدرجة مطلوب', 'name.unique' => 'في درجة بنفس الاسم', 'color.required' => 'اختار لون', 'color.in' => 'اختار لون من القائمة']);
     }
 
     public function interestLevelsStore(Request $request)

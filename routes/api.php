@@ -345,6 +345,10 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\SpecialistScope::class, 
         Route::put('property-types/{id}',    [LookupController::class, 'propertyTypesUpdate']);
         Route::delete('property-types/{id}', [LookupController::class, 'propertyTypesDestroy']);
 
+        // تارجت بطاقات لوحتي: القراءة للكل، والتعديل للي معه الإعدادات
+        Route::get('board-targets', [LookupController::class, 'boardTargetsIndex']);
+        Route::put('board-targets', [LookupController::class, 'boardTargetsUpdate'])->middleware('can:settings.write');
+
         // درجات الاهتمام: القراءة للكل، والتعديل للي معه الإعدادات
         Route::get('interest-levels', [LookupController::class, 'interestLevelsIndex']);
         Route::middleware('can:settings.write')->group(function () {

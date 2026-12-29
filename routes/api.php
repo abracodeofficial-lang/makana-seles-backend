@@ -138,6 +138,14 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\SpecialistScope::class, 
         Route::post('/',                            [PropertyController::class, 'store']);
         Route::get('next-code',                     [PropertyController::class, 'nextCode'])->middleware('can:property.write');
         Route::get('export',                        [PropertyController::class, 'export'])->middleware('can:property.view');
+        // المالية: الحجز واستمارته
+        Route::get('booking-customers',             [\App\Http\Controllers\API\PropertyBookingController::class, 'customers'])->middleware('can:booking.write');
+        Route::get('booking-stamp',                 [\App\Http\Controllers\API\PropertyBookingController::class, 'stamp'])->middleware('can:booking.view');
+        Route::post('booking-stamp',                [\App\Http\Controllers\API\PropertyBookingController::class, 'saveStamp']);
+        Route::get('{id}/booking',                  [\App\Http\Controllers\API\PropertyBookingController::class, 'show'])->middleware('can:booking.view');
+        Route::post('{id}/booking',                 [\App\Http\Controllers\API\PropertyBookingController::class, 'save'])->middleware('can:booking.write');
+        Route::delete('{id}/booking',               [\App\Http\Controllers\API\PropertyBookingController::class, 'destroy'])->middleware('can:booking.write');
+        Route::get('{id}/booking/id-image',         [\App\Http\Controllers\API\PropertyBookingController::class, 'idImage'])->middleware('can:booking.view');
         Route::get('{id}',                          [PropertyController::class, 'show'])->middleware('can:property.view');
         Route::put('{id}',                          [PropertyController::class, 'update']);
         Route::patch('{id}/status',                 [PropertyController::class, 'changeStatus'])->middleware('can:property.status');

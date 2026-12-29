@@ -38,6 +38,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('publishing.admin', fn($u) => $u->isAdmin());
         Gate::define('property.status',  fn($u) => $u->canChangePropertyStatus());
         Gate::define('property.write',   fn($u) => $u->canWriteProperties());
+        Gate::define('booking.write',   fn($u) => $u->canWriteProperties());
+        Gate::define('booking.view',    fn($u) => $u->canWriteProperties() || $u->hasPermission('finance', 'view'));
         Gate::define('property.view',    fn($u) => $u->hasPermission('properties', 'view') || $u->hasPermission('publishing', 'view') || $u->hasPermission('reports', 'view') || $u->isAdmin());
 
         Gate::define('my_board.view',  fn($u) => $u->hasPermission('my_board', 'view') || $u->isAdmin());

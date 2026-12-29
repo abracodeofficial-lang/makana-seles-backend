@@ -26,6 +26,8 @@ class TrashController extends BaseController
                 'row' => fn($m) => [$m->name ?: 'بدون اسم', $join($m->lead_code, $m->phone)]],
             'property_documents' => ['label' => 'مستندات العقارات', 'model' => PropertyDocument::class,
                 'row' => fn($m) => [$m->file_name, Property::withTrashed()->whereKey($m->property_id)->value('property_code')]],
+            'property_bookings' => ['label' => 'حجوزات العقارات', 'model' => \App\Models\PropertyBooking::class,
+                'row' => fn($m) => [$m->lead?->name ?: 'بدون اسم', $m->property?->property_code]],
             'property_images' => ['label' => 'صور العقارات', 'model' => PropertyImage::class,
                 'row' => fn($m) => [$m->file_name, Property::withTrashed()->whereKey($m->property_id)->value('property_code')]],
             'employee_documents' => ['label' => 'مستندات الموظفين', 'model' => EmployeeDocument::class,

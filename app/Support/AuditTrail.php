@@ -13,7 +13,7 @@ class AuditTrail
 {
     // اسم كل نوع بالعربي — للعرض والفلترة
     public const TYPES = [
-        'Property' => 'عقار', 'PropertyDocument' => 'مستند عقار', 'Owner' => 'مالك', 'OwnerUpdate' => 'متابعة مالك', 'Lead' => 'مهتم', 'Visit' => 'زيارة',
+        'Property' => 'عقار', 'PropertyDocument' => 'مستند عقار', 'PropertyBooking' => 'حجز عقار', 'Owner' => 'مالك', 'OwnerUpdate' => 'متابعة مالك', 'Lead' => 'مهتم', 'Visit' => 'زيارة',
         'Employee' => 'موظف', 'EmployeeDocument' => 'مستند موظف', 'SalaryHistory' => 'تعديل راتب',
         'Attendance' => 'حضور', 'AttendanceSetting' => 'إعدادات الحضور', 'AutoLeave' => 'إجازة تلقائية',
         'LeaveRequest' => 'طلب إجازة', 'LeaveBalance' => 'رصيد إجازة', 'PermissionRequest' => 'طلب إذن',
@@ -33,9 +33,10 @@ class AuditTrail
     ];
 
     private const IGNORED_FIELDS = ['id', 'created_at', 'updated_at', 'deleted_at', 'deleted_by', 'created_by', 'remember_token', 'uuid', 'ready_at', 'ready_by', 'sort_order', 'legacy_property_code', 'credit_new_op', 'credit_handed_op', 'credit_closed_op'];
-    private const SECRET_FIELDS  = ['password', 'token', 'wordpress_app_password', 'bayut_token'];
+    private const SECRET_FIELDS  = ['password', 'token', 'wordpress_app_password', 'bayut_token', 'buyer_id_number', 'id_image_path'];
 
     private const LABELS = [
+        'booking_date' => 'تاريخ الحجز', 'booking_amount' => 'مبلغ الحجز', 'buyer_id_number' => 'رقم هوية العميل', 'initial_sale_price' => 'سعر البيع الأولي', 'payment_method' => 'طريقة السداد', 'id_image_path' => 'صورة هوية العميل',
         'name' => 'الاسم', 'full_name' => 'الاسم', 'title' => 'العنوان', 'phone' => 'الهاتف', 'whatsapp' => 'الواتساب', 'email' => 'البريد',
         'password' => 'كلمة المرور', 'status' => 'الحالة', 'notes' => 'ملاحظات', 'description' => 'الوصف', 'address' => 'العنوان', 'source' => 'المصدر',
         'type' => 'النوع', 'code' => 'الكود', 'is_active' => 'مفعّل', 'reason' => 'السبب', 'message' => 'الرسالة', 'location' => 'الموقع',

@@ -184,10 +184,6 @@ class LeadRequestController extends BaseController
             ->whereHas('lead')
             ->where('request_status', '!=', 'مغلق')
             ->where($own);
-        // الأوبريشن: الطلبات اللي لسا عنده + اللي سلّمها آخر 30 يوم (للمتابعة)
-        if ($role === 'operation') {
-            $q->where(fn($w) => $w->whereNull('broker_employee_id')->orWhere('handed_over_at', '>=', now()->subDays(30)));
-        }
 
         $items = $q->with([
                 'lead:id,lead_code,name,phone,source',
@@ -390,7 +386,7 @@ class LeadRequestController extends BaseController
         return $this->done($r, 'تم تسليم الطلب للأخصائي');
     }
 
-    // PATCH /api/lead-requests/{id}/stage — مرحلة الأخصائي
+    // PATCH /api/lead-requests/{id}/stage — مرحلة العميل بالرحلة (نفس المراحل للأوبريشن والأخصائي)
     public function stage(Request $request, int $id): JsonResponse
     {
         $r = LeadRequest::with('lead')->findOrFail($id);
@@ -407,7 +403,7 @@ class LeadRequestController extends BaseController
                 'specialist_stage' => $data['specialist_stage'],
                 'agreed_amount'    => $data['specialist_stage'] === 'حجز' ? $data['agreed_amount'] : $r->agreed_amount,
             ]);
-            Svc::log($r, "مرحلة الأخصائي: {$data['specialist_stage']}" . ($data['specialist_stage'] === 'حجز'
+            Svc::log($r, ($r->broker_employee_id ? 'مرحلة الأخصائي' : 'مرحلة العميل') . ": {$data['specialist_stage']}" . ($data['specialist_stage'] === 'حجز'
                 ? ' · المبلغ المتفق عليه ' . number_format((float) $data['agreed_amount']) . ' ريال' : ''));
         });
 
@@ -417,7 +413,7 @@ class LeadRequestController extends BaseController
                 "المهتم {$lead->name} ({$lead->lead_code}) وصل لمرحلة حجز بمبلغ متفق عليه " .
                     number_format((float) $data['agreed_amount'], 2) . ' ريال.', 'حجز', "/leads?lead={$lead->id}"));
         }
-        return $this->done($r, 'تم تحديث مرحلة الأخصائي');
+        return $this->done($r, 'تم تحديث مرحلة العميل');
     }
 
     // PATCH /api/lead-requests/{id}/operation-status

@@ -39,8 +39,8 @@ class TeamDashboardController extends BaseController
         $opHanded   = $by($req()->whereBetween('handed_over_at', $range), LeadRequest::creditSql('handed'));
         $opClosed   = $by($req()->whereNull('broker_employee_id')->where('request_status', 'مغلق')->whereBetween('closed_at', $range), LeadRequest::creditSql('closed'));
         $opStatus   = $open()->whereNull('broker_employee_id')->whereNotNull('operation_employee_id')
-            ->selectRaw('operation_employee_id as eid, operation_status as s, count(*) as c')
-            ->groupBy('operation_employee_id', 'operation_status')->get()->groupBy('eid');
+            ->selectRaw('operation_employee_id as eid, specialist_stage as s, count(*) as c')
+            ->groupBy('operation_employee_id', 'specialist_stage')->get()->groupBy('eid');
 
         // ── الأخصائي
         $spOpen     = $by($open(), 'broker_employee_id');
@@ -100,7 +100,8 @@ class TeamDashboardController extends BaseController
                 'handed'      => $handed,
                 'closed'      => $n($opClosed, $id),
                 'handover_rate' => $new ? round($handed * 100 / $new) : null,
-                'statuses'    => collect(Lead::OPERATION_STATUSES)->mapWithKeys(fn($s) => [$s => (int) ($opStatus->get($id, collect())->firstWhere('s', $s)->c ?? 0)]),
+                'statuses'    => collect(Lead::SPECIALIST_STAGES)->mapWithKeys(fn($s) => [$s => (int) $opStatus->get($id, collect())
+                    ->filter(fn($x) => ($x->s ?: Lead::SPECIALIST_STAGES[0]) === $s)->sum('c')]),
             ] + $activity($id);
         })->filter(fn($e) => $e['active'] || $e['open'] || $e['new'] || $e['handed'] || $e['closed'])->sortByDesc('open')->values();
 

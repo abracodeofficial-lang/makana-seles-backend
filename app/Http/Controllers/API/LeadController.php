@@ -203,7 +203,7 @@ class LeadController extends BaseController
         ]);
         $data['created_by'] = $request->user()->id;
         unset($data['property_ids']);
-        $lead = DB::transaction(function () use ($data, $request) {
+        $lead = $this->phoneLock(fn() => DB::transaction(function () use ($data, $request) {
             $lead = Lead::create($data);
             $this->syncProperties($lead, $request->input('property_ids') ?? []);
             LeadRequestService::ensureRequests($lead);
@@ -219,7 +219,7 @@ class LeadController extends BaseController
             }
             LeadRequestService::syncLead($lead);
             return $lead;
-        });
+        }));
         return $this->success($lead->load(['propertyType', 'city', self::PROPERTY_SUMMARY, ...self::PROPERTY_SUMMARY_RELS]), 'تم إضافة المهتم بنجاح', 201);
     }
 
@@ -237,8 +237,10 @@ class LeadController extends BaseController
             'property_ids.*' => 'integer|exists:properties,id',
         ], self::TRIAL_DATE_MESSAGES);
         // الحالة والمتابعة والتحديثات والأخصائي صاروا على مستوى الطلب (سجل التحديثات) — ما بينعدّلوا من هون
-        $lead->update($request->except(['lead_code', 'created_by', 'property_ids', 'update_notes', 'update_date', 'follow_up_date',
-            'request_status', 'operation_status', 'specialist_stage', 'agreed_amount', 'broker_employee_id', 'assigned_to_specialist_at']));
+        // والأوبريشن بيغيره المدير بس من الطلب نفسه
+        $changes = $request->except(['lead_code', 'created_by', 'property_ids', 'update_notes', 'update_date', 'follow_up_date',
+            'request_status', 'operation_status', 'operation_employee_id', 'specialist_stage', 'agreed_amount', 'broker_employee_id', 'assigned_to_specialist_at']);
+        $request->has('phone') ? $this->phoneLock(fn() => $lead->update($changes)) : $lead->update($changes);
         if ($request->has('property_ids')) {
             $this->syncProperties($lead, $request->input('property_ids') ?? []);
             LeadRequestService::ensureRequests($lead);
@@ -258,6 +260,19 @@ class LeadController extends BaseController
         }
         LeadRequestService::syncLead($lead);
         return $this->success($lead->fresh()->load([self::PROPERTY_SUMMARY, ...self::PROPERTY_SUMMARY_RELS]), 'تم تحديث بيانات المهتم');
+    }
+
+    // حفظ واحد بكل مرة، حتى لو اتنين ضافوا نفس الرقم بنفس اللحظة
+    private function phoneLock(callable $fn)
+    {
+        return \Illuminate\Support\Facades\Cache::lock('lead-phone', 15)->block(10, $fn);
+    }
+
+    // GET /api/leads/phone-check?phone=&except= — هل الرقم مسجّل من قبل (تنبيه وقت الكتابة)
+    public function phoneCheck(Request $request): JsonResponse
+    {
+        $taken = Lead::withPhone($request->query('phone'), $request->integer('except') ?: null);
+        return $this->success(['taken' => (bool) $taken, 'message' => $taken?->takenMessage()]);
     }
 
     private function syncProperties(Lead $lead, array $ids): void

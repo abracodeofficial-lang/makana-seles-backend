@@ -163,6 +163,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\SpecialistScope::class, 
         Route::post('/',                       [LeadController::class, 'store']);
         Route::get('operation-dashboard',      [LeadController::class, 'operationDashboard']);
         Route::get('export',                   [LeadController::class, 'export']);
+        Route::get('phone-check',              [LeadController::class, 'phoneCheck']);
         Route::get('property-lookup',          [LeadController::class, 'propertyLookup']);
         Route::get('property-suggest',         [LeadController::class, 'propertySuggest']);
         Route::get('{id}',                     [LeadController::class, 'show']);

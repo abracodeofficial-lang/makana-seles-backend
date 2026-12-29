@@ -30,11 +30,33 @@ class LeadRequest extends Model
     public function handoverEmployee(): BelongsTo      { return $this->belongsTo(Employee::class, 'handed_over_by')->withTrashed(); }
     public function updates(): HasMany             { return $this->hasMany(LeadRequestUpdate::class)->latest()->latest('id'); }
 
+    // الموظف اللي بينحسبله الشغل (new استقبل، handed سلّم، closed سكّر) — مش بالضرورة الأوبريشن الحالي
+    public static function creditSql(string $what): string { return "COALESCE(credit_{$what}_op, operation_employee_id)"; }
+
+    // طلبات كان إله شغل عليها كأوبريشن وانتقلت لغيره
+    public function scopeWorkedBefore($q, int $id)
+    {
+        return $q->where(fn($w) => $w->whereNull('operation_employee_id')->orWhere('operation_employee_id', '!=', $id))
+            ->where(fn($w) => $w->whereNull('broker_employee_id')->orWhere('broker_employee_id', '!=', $id))
+            ->where(fn($w) => $w->where('credit_new_op', $id)->orWhere('credit_handed_op', $id)->orWhere('credit_closed_op', $id)
+                ->orWhereIn('id', LeadRequestUpdate::where('employee_id', $id)->where('type', 'note')->select('lead_request_id')));
+    }
+
     protected static function booted(): void
     {
         // الطلب المغلق ما إله متابعة
         static::saving(function (LeadRequest $r) {
             if ($r->request_status === 'مغلق') $r->follow_up_date = null;
+        });
+
+        // نقل الأوبريشن: اللي انعمل قبل النقل بيضل محسوب للي عمله (والأول بس بينحفظ لو انتقل أكتر من مرة)
+        static::updating(function (LeadRequest $r) {
+            if ($r->isDirty('closed_at')) $r->credit_closed_op = null; // إغلاق أو فتح جديد: بينحسب للأوبريشن الحالي
+            $old = $r->getOriginal('operation_employee_id');
+            if (!$old || !$r->isDirty('operation_employee_id')) return;
+            $r->credit_new_op ??= $old;
+            if ($r->getOriginal('handed_over_at')) $r->credit_handed_op ??= $old;
+            if ($r->getOriginal('closed_at')) $r->credit_closed_op ??= $old;
         });
     }
 }

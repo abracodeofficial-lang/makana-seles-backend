@@ -32,7 +32,7 @@ class AuditTrail
         'AuditLog', 'NotificationLog', 'PushSubscription', 'WaCampaignRecipient', 'ContactListMember', 'WaGatewaySetting', 'User', 'PropertyPublication', 'PublicationLog', 'PropertyDraft',
     ];
 
-    private const IGNORED_FIELDS = ['id', 'created_at', 'updated_at', 'deleted_at', 'deleted_by', 'created_by', 'remember_token', 'uuid', 'ready_at', 'ready_by', 'sort_order', 'legacy_property_code'];
+    private const IGNORED_FIELDS = ['id', 'created_at', 'updated_at', 'deleted_at', 'deleted_by', 'created_by', 'remember_token', 'uuid', 'ready_at', 'ready_by', 'sort_order', 'legacy_property_code', 'credit_new_op', 'credit_handed_op', 'credit_closed_op'];
     private const SECRET_FIELDS  = ['password', 'token', 'wordpress_app_password', 'bayut_token'];
 
     private const LABELS = [

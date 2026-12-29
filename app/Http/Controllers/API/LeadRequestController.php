@@ -233,7 +233,7 @@ class LeadRequestController extends BaseController
                 // حجوزات هالشهر (حتى لو الطلب انسكّر بعدها)
                 ? LeadRequest::whereHas('lead')->whereIn('specialist_stage', Lead::DEAL_STAGES)->where($own)
                     ->where('updated_at', '>=', now()->startOfMonth())->count()
-                : LeadRequest::whereHas('lead')->when($who, fn($q) => $q->where($col, $who))->whereNotNull('broker_employee_id')
+                : LeadRequest::whereHas('lead')->when($who, fn($q) => $q->whereRaw(LeadRequest::creditSql('handed') . ' = ?', [$who]))->whereNotNull('broker_employee_id')
                     ->where('handed_over_at', '>=', now()->startOfMonth())->count(),
         ];
 
@@ -431,22 +431,16 @@ class LeadRequestController extends BaseController
         return $this->done($r, 'تم تحديث حالة الأوبريشن');
     }
 
-    // PATCH /api/lead-requests/{id}/operation-employee — نقل الطلب لموظف أوبريشن تاني
+    // PATCH /api/lead-requests/{id}/operation-employee — نقل الطلب لموظف أوبريشن تاني، بأي وقت (حتى بعد التسليم أو الإغلاق).
+    // للمدير بس. السجل ما بيتغير وكل تحديث بيضل باسم كاتبه، والعدّادات محفوظة لصاحبها (LeadRequest::creditSql)
     public function operationEmployee(Request $request, int $id): JsonResponse
     {
+        $this->guardManager($request, 'تغيير الأوبريشن للمدير بس');
         $r = LeadRequest::findOrFail($id);
         $data = $request->validate(['operation_employee_id' => 'required|exists:employees,id'], [
             'operation_employee_id.required' => 'اختار موظف الأوبريشن',
         ]);
         $old = $r->operation_employee_id;
-        // بعد التسليم للأخصائي الأوبريشن بيثبت — حتى لو نفس الموظف أوبريشن وأخصائي
-        if ($r->broker_employee_id) {
-            return $this->error('الطلب صار عند الأخصائي — ما بيتغيّر الأوبريشن بعد التسليم', 403);
-        }
-        // بس الأوبريشن اللي الطلب عنده بيقدر ينقله لغيره (النقل الجماعي للمدير من صفحة نقل الطلبات)
-        if ($old && (int) $old !== (int) $request->user()->id) {
-            return $this->error("بس {$this->name($old)} بيقدر ينقل هاد الطلب — الطلب عنده", 403);
-        }
         if ((int) $old === (int) $data['operation_employee_id']) return $this->error('الطلب أصلاً عند هاد الموظف', 422);
         $r->update($data);
         Svc::log($r, $old
@@ -483,10 +477,10 @@ class LeadRequestController extends BaseController
         return $this->success(null, "تم إلغاء طلب {$label}");
     }
 
-    private function guardManager(Request $request): void
+    private function guardManager(Request $request, string $msg = 'النقل الجماعي للمدير بس'): void
     {
         $u = $request->user();
-        abort_unless($u->isAdmin() || $u->hasPermission('leads', 'approve'), 403, 'النقل الجماعي للمدير بس');
+        abort_unless($u->isAdmin() || $u->hasPermission('leads', 'approve'), 403, $msg);
     }
 
     // GET /api/lead-requests/transfer-options — مين عنده طلبات مفتوحة (كأوبريشن/أخصائي) ولمين ممكن ننقل

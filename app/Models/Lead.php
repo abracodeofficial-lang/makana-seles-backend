@@ -85,8 +85,35 @@ class Lead extends Model
         return $q->where('request_status', 'مفتوح')->whereDate('follow_up_date', '<', today());
     }
 
+    // مهتم تاني بنفس الرقم (بأي صيغة انكتب)
+    public static function withPhone($phone, ?int $except = null): ?self
+    {
+        $key = \App\Support\Phone::key($phone);
+        if ($key === '') return null;
+        // آخر رقمين متلاصقين دايماً محفوظات زي ما هن، والمقارنة الدقيقة بالمفتاح
+        $id = static::where('phone', 'like', '%' . substr($key, -2))->when($except, fn($q) => $q->whereKeyNot($except))
+            ->pluck('phone', 'id')->search(fn($p) => \App\Support\Phone::key($p) === $key);
+        return $id ? static::with('operationEmployee:id,full_name')->find($id) : null;
+    }
+
+    public function takenMessage(): string
+    {
+        $op = $this->operationEmployee?->short_name;
+        return "رقم التواصل مسجّل من قبل: المهتم {$this->lead_code}" . ($op ? " عند {$op}" : '');
+    }
+
     protected static function booted(): void
     {
+        // ممنوع تكرار رقم التواصل: بالإضافة، وبتغيير الرقم، وبالاسترجاع من المحذوفات
+        $unique = function (Lead $lead) {
+            $taken = static::withPhone($lead->phone, $lead->id);
+            if ($taken) throw \Illuminate\Validation\ValidationException::withMessages(['phone' => $taken->takenMessage()]);
+        };
+        static::creating($unique);
+        static::restoring($unique);
+        static::updating(function (Lead $lead) use ($unique) {
+            if (\App\Support\Phone::key($lead->phone) !== \App\Support\Phone::key($lead->getOriginal('phone'))) $unique($lead);
+        });
         static::creating(function (Lead $lead) {
             $lead->update_status ??= InterestLevel::named('inquiry');
             if (empty($lead->lead_code)) {

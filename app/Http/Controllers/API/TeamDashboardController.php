@@ -28,16 +28,16 @@ class TeamDashboardController extends BaseController
         $req  = fn() => LeadRequest::query()->whereHas('lead');
         $open = fn() => $req()->where('request_status', '!=', 'مغلق');
         // عدّ مجمّع حسب عمود الموظف: [employee_id => count]
-        $by = fn($q, string $col) => $q->whereNotNull($col)->selectRaw("$col as eid, count(*) as c")->groupBy($col)->pluck('c', 'eid');
+        $by = fn($q, string $col) => $q->whereRaw("$col is not null")->selectRaw("$col as eid, count(*) as c")->groupByRaw($col)->pluck('c', 'eid');
 
         // ── الأوبريشن: الطلبات اللي لسا عندهم (ما انسلمت لأخصائي)
         $opOpen     = $by($open()->whereNull('broker_employee_id'), 'operation_employee_id');
         $opToday    = $by($open()->whereNull('broker_employee_id')->whereDate('follow_up_date', $today), 'operation_employee_id');
         $opOverdue  = $by($open()->whereNull('broker_employee_id')->whereDate('follow_up_date', '<', $today), 'operation_employee_id');
         $opNoFollow = $by($open()->whereNull('broker_employee_id')->whereNull('follow_up_date'), 'operation_employee_id');
-        $opNew      = $by($req()->whereBetween('created_at', $range), 'operation_employee_id');
-        $opHanded   = $by($req()->whereBetween('handed_over_at', $range), 'operation_employee_id');
-        $opClosed   = $by($req()->whereNull('broker_employee_id')->where('request_status', 'مغلق')->whereBetween('closed_at', $range), 'operation_employee_id');
+        $opNew      = $by($req()->whereBetween('created_at', $range), LeadRequest::creditSql('new'));
+        $opHanded   = $by($req()->whereBetween('handed_over_at', $range), LeadRequest::creditSql('handed'));
+        $opClosed   = $by($req()->whereNull('broker_employee_id')->where('request_status', 'مغلق')->whereBetween('closed_at', $range), LeadRequest::creditSql('closed'));
         $opStatus   = $open()->whereNull('broker_employee_id')->whereNotNull('operation_employee_id')
             ->selectRaw('operation_employee_id as eid, operation_status as s, count(*) as c')
             ->groupBy('operation_employee_id', 'operation_status')->get()->groupBy('eid');
@@ -76,7 +76,7 @@ class TeamDashboardController extends BaseController
 
         // مين بيظهر: المخصّصين بالإعدادات + أي حدا عنده طلبات
         $opIds = OperationPropertyTypeAssignment::pluck('employee_id')
-            ->merge($opOpen->keys())->merge($opNew->keys())->unique()->filter();
+            ->merge($opOpen->keys())->merge($opNew->keys())->merge($opHanded->keys())->merge($opClosed->keys())->unique()->filter();
         $spIds = SpecialistPropertyTypeAssignment::pluck('employee_id')
             ->merge(Employee::where('is_specialist', true)->pluck('id'))
             ->merge($spOpen->keys())->merge($spReceived->keys())->unique()->filter();
@@ -102,7 +102,7 @@ class TeamDashboardController extends BaseController
                 'handover_rate' => $new ? round($handed * 100 / $new) : null,
                 'statuses'    => collect(Lead::OPERATION_STATUSES)->mapWithKeys(fn($s) => [$s => (int) ($opStatus->get($id, collect())->firstWhere('s', $s)->c ?? 0)]),
             ] + $activity($id);
-        })->filter(fn($e) => $e['active'] || $e['open'] || $e['new'])->sortByDesc('open')->values();
+        })->filter(fn($e) => $e['active'] || $e['open'] || $e['new'] || $e['handed'] || $e['closed'])->sortByDesc('open')->values();
 
         $specialist = $spIds->map(function ($id) use ($person, $n, $activity, $spOpen, $spToday, $spOverdue, $spNoFollow, $spReceived, $spClosed, $spStages, $spBooked, $spVisits) {
             return $person($id) + [
@@ -162,12 +162,12 @@ class TeamDashboardController extends BaseController
             'today'       => $opQ()->whereDate('follow_up_date', $today)->count(),
             'overdue'     => $opQ()->whereDate('follow_up_date', '<', $today)->count(),
             'no_followup' => $opQ()->whereNull('follow_up_date')->count(),
-            'new'         => $req()->where('operation_employee_id', $id)->whereBetween('created_at', $range)->count(),
-            'handed'      => $req()->where('operation_employee_id', $id)->whereBetween('handed_over_at', $range)->count(),
+            'new'         => $req()->whereRaw(LeadRequest::creditSql('new') . ' = ?', [$id])->whereBetween('created_at', $range)->count(),
+            'handed'      => $req()->whereRaw(LeadRequest::creditSql('handed') . ' = ?', [$id])->whereBetween('handed_over_at', $range)->count(),
             // كل المهتمين المفتوحين باسمه (حتى اللي سلّمهم) والملاك المسؤول عنهم
             'active_leads'  => Lead::where('operation_employee_id', $id)->where('request_status', 'مفتوح')->count(),
             'active_owners' => \App\Models\Owner::where('sales_employee_owners_id', $id)->count(),
-            'closed'      => $req()->where('operation_employee_id', $id)->whereNull('broker_employee_id')->where('request_status', 'مغلق')->whereBetween('closed_at', $range)->count(),
+            'closed'      => $req()->whereRaw(LeadRequest::creditSql('closed') . ' = ?', [$id])->whereNull('broker_employee_id')->where('request_status', 'مغلق')->whereBetween('closed_at', $range)->count(),
         ];
         $specialist = [
             'open'        => $spQ()->count(),
@@ -180,15 +180,19 @@ class TeamDashboardController extends BaseController
             'booked_amount' => (float) $spQ()->whereIn('specialist_stage', Lead::DEAL_STAGES)->sum('agreed_amount'),
             'stages'      => collect(Lead::SPECIALIST_STAGES)->mapWithKeys(fn($s) => [$s => $spQ()->where('specialist_stage', $s)->count()]),
         ];
-        $isOp = OperationPropertyTypeAssignment::where('employee_id', $id)->exists() || $req()->where('operation_employee_id', $id)->exists();
+        $isOp = OperationPropertyTypeAssignment::where('employee_id', $id)->exists() || $req()->where(fn($w) => $w->where('operation_employee_id', $id)->orWhere('credit_new_op', $id))->exists();
         $isSp = $emp->is_specialist || SpecialistPropertyTypeAssignment::where('employee_id', $id)->exists() || $req()->where('broker_employee_id', $id)->exists();
 
+        // اللي اشتغل عليها وانتقلت لغيره بتبين للمدير بس (الموظف ما عاد إله وصول عليها)
+        $seesMoved = $isOp && ($u->isAdmin() || $u->hasPermission('leads', 'approve'));
+        $his = fn($w) => $w->where('operation_employee_id', $id)->orWhere('broker_employee_id', $id)
+            ->when($seesMoved, fn($x) => $x->orWhere(fn($m) => $m->workedBefore($id)));
         // طلباته: المفتوحة أول (حسب موعد المتابعة) وبعدين المغلقة
         $lastNotes = LeadRequestUpdate::where('type', 'note')
-            ->whereIn('lead_request_id', $req()->where(fn($w) => $w->where('operation_employee_id', $id)->orWhere('broker_employee_id', $id))->select('id'))
+            ->whereIn('lead_request_id', $req()->where($his)->select('id'))
             ->orderByDesc('created_at')->orderByDesc('id')->get(['lead_request_id', 'body', 'channel', 'created_at', 'employee_id'])
             ->unique('lead_request_id')->keyBy('lead_request_id');
-        $requests = $req()->where(fn($w) => $w->where('operation_employee_id', $id)->orWhere('broker_employee_id', $id))
+        $requests = $req()->where($his)
             ->with(['lead:id,lead_code,name,phone', 'property:id,property_code,name',
                     'operationEmployee:id,full_name', 'brokerEmployee:id,full_name'])
             ->orderByRaw("CASE WHEN request_status = 'مغلق' THEN 1 ELSE 0 END")
@@ -198,7 +202,8 @@ class TeamDashboardController extends BaseController
                 'id'           => $r->id,
                 'lead'         => $r->lead,
                 'property'     => $r->property,
-                'role'         => (int) $r->broker_employee_id === $id ? 'specialist' : ($r->broker_employee_id ? 'handed' : 'operation'),
+                'role'         => (int) $r->broker_employee_id === $id ? 'specialist'
+                    : ((int) $r->operation_employee_id !== $id ? 'moved' : ($r->broker_employee_id ? 'handed' : 'operation')),
                 'operation'    => $r->operationEmployee?->short_name,
                 'specialist'   => $r->brokerEmployee?->short_name,
                 'request_status'   => $r->request_status,

@@ -133,6 +133,8 @@ class PropertyController extends BaseController
             'propertyType:id,name',
             'city:id,name',
             'neighborhood:id,name',
+            'usageType:id,name',
+            'images',
             'publications',
         ]), $request);
 
@@ -187,6 +189,11 @@ class PropertyController extends BaseController
         $page = $query->latest()->paginate(12);
         $this->hideOwners($page->getCollection());
         \App\Support\PublishState::attach($page->getCollection());
+        // القائمة بتحتاج صورة وحدة بس (الغلاف إذا موجود)
+        $page->getCollection()->each(function ($p) {
+            $p->setAttribute('thumbnail', $p->images->first()?->url);
+            $p->unsetRelation('images');
+        });
 
         return response()->json([
             'status'       => true,

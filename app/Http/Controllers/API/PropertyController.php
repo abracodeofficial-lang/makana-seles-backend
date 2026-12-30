@@ -55,22 +55,17 @@ class PropertyController extends BaseController
     private function holdInput(Request $request, ?Property $current = null): array
     {
         $rule = $current ? 'sometimes' : 'bail';
-        $request->merge(array_filter(['property_code' => mb_strtoupper(trim(preg_replace('/\s+/u', ' ', (string) $request->input('property_code'))))], fn() => $request->has('property_code')));
+        $request->merge(array_filter(['property_code' => PropertyCode::typed($request->input('property_code'))], fn() => $request->has('property_code')));
         $request->validate([
-            'property_code' => [$rule, 'required', 'string', 'max:30', 'regex:/^[\p{L}\p{N}][\p{L}\p{N} _\/-]*$/u'],
+            'property_code' => [$rule, ...PropertyCode::TYPED_RULES],
             'created_date'  => [$rule, 'required', 'date_format:Y-m-d', 'after:2000-01-01', 'before_or_equal:' . now(config('app.business_timezone'))->toDateString()],
         ], [
-            'property_code.required' => 'اكتب كود العقار', 'property_code.max' => 'الكود طويل (30 حرف كحد أقصى)', 'property_code.regex' => 'الكود بيقبل حروف وأرقام و - _ / بس',
             'created_date.required' => 'حدد تاريخ الإضافة', 'created_date.before_or_equal' => 'تاريخ الإضافة ما بيصير بعد اليوم', 'created_date.*' => 'تاريخ الإضافة مش صحيح',
-        ]);
+        ] + PropertyCode::TYPED_MESSAGES);
         $out = [];
         if ($request->has('property_code')) {
-            $code = $request->input('property_code');
-            // 7190 وF7190 نفس العقار، والمحذوف كوده محجوز
-            $same  = preg_match('/^F?(\d{4})$/', $code, $m) ? [$m[1], 'F' . $m[1]] : [$code];
-            $taken = Property::withTrashed()->whereIn('property_code', $same)->when($current, fn($q) => $q->where('id', '!=', $current->id))->first(['id', 'property_code', 'deleted_at']);
-            if ($taken) throw \Illuminate\Validation\ValidationException::withMessages(['property_code' => "الكود {$taken->property_code} مستخدم" . ($taken->deleted_at ? ' لعقار محذوف' : ' لعقار تاني')]);
-            $out['property_code'] = $code;
+            PropertyCode::assertFree($request->input('property_code'), $current?->id);
+            $out['property_code'] = $request->input('property_code');
         }
         // نفس اليوم المحفوظ ما بيتغير وقته
         if ($request->filled('created_date') && $request->input('created_date') !== $current?->created_at?->toDateString()) {
@@ -410,6 +405,7 @@ class PropertyController extends BaseController
                 $property->save();
                 return $property;
             }
+            unset($data['manual_code']);
             $code = PropertyCode::next((int) $data['marketing_type_id'], $data['marketing_agreement'] ?? null);
             $data['description'] = PropertyCode::inDescription($data['description'] ?? null, $code);
             return Property::create(['property_code' => $code] + $data);
@@ -500,10 +496,10 @@ class PropertyController extends BaseController
         $agreement = $property->marketing_agreement;
         $holdData  = $property->is_hold ? $this->holdInput($request, $property) : [];
         if ($holdData) $property->forceFill($holdData);
-        $property->update($this->fillDefaults($this->resolveArea($request->except(array_merge(['property_code', 'legacy_property_code', 'created_by', 'is_hold'], $canStatus ? [] : ['status'])))));
+        $property->update($this->fillDefaults($this->resolveArea($request->except(array_merge(['property_code', 'legacy_property_code', 'created_by', 'is_hold', 'manual_code'], $canStatus ? [] : ['status'])))));
         // الكود مقفول: بيتغير بس لما يتغير نوع التسويق (F)، أو لعقار لسا على الكود القديم وانحطت فئته
-        // والهولد كوده زي ما انكتب
-        if ($property->is_hold) {
+        // والهولد والعقار القديم المضاف من فورم المهتم كودهم زي ما انكتب
+        if ($property->is_hold || $property->manual_code) {
         } elseif (!PropertyCode::valid($property->property_code)) {
             if ($property->marketing_type_id) PropertyCode::locked(fn() => $property->update([
                 'legacy_property_code' => $property->legacy_property_code ?: $property->property_code,

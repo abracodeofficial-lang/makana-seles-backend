@@ -55,6 +55,8 @@ Route::prefix('lookup')->group(function () {
         return response()->json(City::orderBy('name')->get(['id', 'name']));
     });
     Route::get('neighborhoods', function (Request $request) {
+        // كل الأحياء مع مناطقها (صندوق إضافة العقار عند المهتم)
+        if ($request->boolean('all')) return response()->json(Neighborhood::with('city:id,name')->orderBy('name')->get(['id', 'name', 'city_id']));
         return response()->json(
             Neighborhood::where('city_id', $request->city_id)->orderBy('name')->get(['id', 'name'])
         );
@@ -175,7 +177,6 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\SpecialistScope::class, 
         Route::get('phone-check',              [LeadController::class, 'phoneCheck']);
         Route::get('property-lookup',          [LeadController::class, 'propertyLookup']);
         Route::get('property-suggest',         [LeadController::class, 'propertySuggest']);
-        Route::get('property-next-code',       [LeadController::class, 'propertyNextCode']);
         Route::post('property',                [LeadController::class, 'propertyStore']);
         Route::get('{id}',                     [LeadController::class, 'show']);
         Route::put('{id}',                     [LeadController::class, 'update']);

@@ -334,34 +334,29 @@ class LeadController extends BaseController
         return $this->success($property);
     }
 
-    // عقار جديد من فورم المهتم: النوع إجباري ونوع التسويق اختياري، والكود بيعطيه النظام
-    private function newPropertyInput(Request $request): array
+    // POST /api/leads/property — عقار من فورم المهتم (غالباً قديم ومش مضاف): النوع والحي والكود بالإيد، بدون قاعدة الأكواد.
+    // بينحفظ بقسم العقارات، وما بينبعت للمراجعة ولا بينتشر قبل ما تكتمل بياناته
+    public function propertyStore(Request $request): JsonResponse
     {
         $u = $request->user();
         abort_unless($u->isAdmin() || $u->hasPermission('leads', 'add') || $u->hasPermission('leads', 'edit'), 403);
-        return $request->validate([
-            'property_type_id'    => 'required|exists:property_types,id',
-            'marketing_agreement' => 'nullable|in:عقد وساطة,اتفاق مرن',
-        ], ['property_type_id.*' => 'اختار نوع العقار']) + ['marketing_agreement' => null];
-    }
+        $request->merge(['property_code' => PropertyCode::typed($request->input('property_code'))]);
+        $data = $request->validate([
+            'property_type_id' => 'required|exists:property_types,id',
+            'neighborhood_id'  => 'required|exists:neighborhoods,id',
+            'property_code'    => PropertyCode::TYPED_RULES,
+        ], ['property_type_id.*' => 'اختار نوع العقار', 'neighborhood_id.*' => 'اختار الحي'] + PropertyCode::TYPED_MESSAGES);
 
-    // GET /api/leads/property-next-code?property_type_id=&marketing_agreement= — الكود المتوقع (الأكيد بيتحدد عند الحفظ)
-    public function propertyNextCode(Request $request): JsonResponse
-    {
-        $data = $this->newPropertyInput($request);
-        return $this->success(['code' => PropertyCode::nextForType((int) $data['property_type_id'], $data['marketing_agreement'])]);
-    }
-
-    // POST /api/leads/property — بينحفظ بقسم العقارات بالكود والنوع، وما بينبعت للمراجعة ولا بينتشر قبل ما تكتمل بياناته
-    public function propertyStore(Request $request): JsonResponse
-    {
-        $data = $this->newPropertyInput($request);
-        $property = PropertyCode::locked(fn() => Property::create($data + [
-            'property_code' => PropertyCode::nextForType((int) $data['property_type_id'], $data['marketing_agreement']),
-            'name'          => \App\Models\PropertyType::find($data['property_type_id'])->name . ' للبيع',
-            'status'        => 'متاح',
-            'created_by'    => $request->user()->id,
-        ]));
+        $property = PropertyCode::locked(function () use ($data, $u) {
+            PropertyCode::assertFree($data['property_code']);
+            return Property::create($data + [
+                'manual_code' => true,
+                'city_id'     => \App\Models\Neighborhood::find($data['neighborhood_id'])->city_id,
+                'name'        => \App\Models\PropertyType::find($data['property_type_id'])->name . ' للبيع',
+                'status'      => 'متاح',
+                'created_by'  => $u->id,
+            ]);
+        });
         return $this->success(Property::with(['propertyType:id,name', 'city:id,name', 'neighborhood:id,name'])
             ->find($property->id, ['id', 'property_code', 'property_type_id', 'city_id', 'neighborhood_id', 'listed_price']), "انضاف العقار بكود {$property->property_code}", 201);
     }

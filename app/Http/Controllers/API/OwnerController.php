@@ -171,6 +171,22 @@ class OwnerController extends BaseController
         return $this->success($records->map(fn(Owner $o) => $this->withFacts($o)));
     }
 
+    // GET /api/owners/phone-check?phone=&except= — هل الرقم مسجّل من قبل (تنبيه وقت الكتابة)
+    public function phoneCheck(Request $request): JsonResponse
+    {
+        $taken = Owner::withPhone($request->query('phone'), $request->integer('except') ?: null);
+        return $this->success(['taken' => (bool) $taken, 'message' => $taken?->takenMessage()]);
+    }
+
+    // اللي شغله من لوحته بس ما بيعدّل وما بيحذف إلا ملاكه
+    private function writable(int $id): Owner
+    {
+        $owner = Owner::findOrFail($id);
+        $user  = auth()->user();
+        abort_if($user->ownOwnersOnly() && (int) $owner->sales_employee_owners_id !== (int) $user->id, 403, 'هاد المالك مش محدد إلك');
+        return $owner;
+    }
+
     // GET /api/owners/{id}
     public function show(int $id): JsonResponse
     {
@@ -223,6 +239,8 @@ class OwnerController extends BaseController
 
         $data['whatsapp'] ??= $data['phone'];
         $data['created_by'] = $request->user()->id;
+        // اللي بيشوف ملاكه بس: المالك اللي بيضيفه بيتحدد إله، وإلا ما بيظهرله
+        if ($request->user()->ownOwnersOnly()) $data['sales_employee_owners_id'] = $request->user()->id;
         $owner = Owner::create($data);
 
         // إشعار المدير
@@ -239,7 +257,7 @@ class OwnerController extends BaseController
     // PUT /api/owners/{id}
     public function update(Request $request, int $id): JsonResponse
     {
-        $owner = Owner::findOrFail($id);
+        $owner = $this->writable($id);
         $this->normalizeNumbers($request);
 
         $data = $request->validate([
@@ -277,7 +295,7 @@ class OwnerController extends BaseController
     // DELETE /api/owners/{id}
     public function destroy(int $id): JsonResponse
     {
-        $owner = Owner::findOrFail($id);
+        $owner = $this->writable($id);
 
         if ($owner->properties()->count() > 0) {
             return $this->error('لا يمكن حذف المالك لوجود عقارات مرتبطة به', 422);

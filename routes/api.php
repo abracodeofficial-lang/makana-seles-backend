@@ -89,6 +89,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\SpecialistScope::class, 
         Route::get('/',                [OwnerController::class, 'index'])->middleware('can:owners.view');
         Route::post('/',               [OwnerController::class, 'store'])->middleware('can:owners.add');
         Route::get('export',           [OwnerController::class, 'export'])->middleware('can:owners.view');
+        Route::get('phone-check',      [OwnerController::class, 'phoneCheck'])->middleware('can:owners.add');
         Route::get('{id}',             [OwnerController::class, 'show'])->middleware('can:owners.view');
         Route::put('{id}',             [OwnerController::class, 'update'])->middleware('can:owners.edit');
         Route::delete('{id}',          [OwnerController::class, 'destroy'])->middleware('can:owners.delete');

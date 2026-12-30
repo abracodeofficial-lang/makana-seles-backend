@@ -49,7 +49,7 @@ class AppServiceProvider extends ServiceProvider
 
         // الملاك
         Gate::define('owners.view',   fn($u) => $u->canSeeOwners());
-        Gate::define('owners.add',    fn($u) => $u->hasPermission('owners', 'add') || $u->canWriteProperties());
+        Gate::define('owners.add',    fn($u) => $u->hasPermission('owners', 'add') || $u->canWriteProperties() || $u->canSeeOwnersBoard());
         Gate::define('owners.edit',   fn($u) => $u->hasPermission('owners', 'edit') || $u->isAdmin());
         Gate::define('owners.delete', fn($u) => $u->hasPermission('owners', 'delete') || $u->hasPermission('owners', 'edit') || $u->isAdmin());
 

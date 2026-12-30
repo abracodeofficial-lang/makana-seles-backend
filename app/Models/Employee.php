@@ -261,6 +261,12 @@ class Employee extends Authenticatable
         return (bool) $this->is_owners_operation || $this->managesOwnersBoard();
     }
 
+    // من فريق أوبريشن الملاك وصفحة الملاك مسكّرة عنه: شغله على ملاكه بس، من لوحتي (الملاك)
+    public function ownOwnersOnly(): bool
+    {
+        return (bool) $this->is_owners_operation && !$this->hasPermission('owners', 'view') && !$this->managesOwnersBoard();
+    }
+
     // حالة العقار (متاح/محجوز/مباع): فريق أوبريشن الملاك والأدمن بس، والباقي عرض
     public function canChangePropertyStatus(): bool
     {

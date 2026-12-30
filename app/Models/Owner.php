@@ -74,8 +74,34 @@ class Owner extends Model
     public function scopeByType($q, string $type)   { return $q->where('type', $type); }
     public function scopeByGroup($q, string $group) { return $q->where('group', $group); }
 
+    // المالك المسجّل بنفس رقم التواصل (بأي صيغة للرقم)
+    public static function withPhone($phone, ?int $except = null): ?self
+    {
+        $key = \App\Support\Phone::key($phone);
+        if ($key === '') return null;
+        $id = static::where('phone', 'like', '%' . substr($key, -2))->when($except, fn($q) => $q->whereKeyNot($except))
+            ->pluck('phone', 'id')->search(fn($p) => \App\Support\Phone::key($p) === $key);
+        return $id ? static::with('salesEmployeeOwners:id,full_name')->find($id) : null;
+    }
+
+    public function takenMessage(): string
+    {
+        $op = $this->salesEmployeeOwners?->short_name;
+        return "رقم التواصل مسجّل من قبل: المالك {$this->owner_code}" . ($op ? " عند {$op}" : '');
+    }
+
     protected static function booted(): void
     {
+        // ممنوع تكرار رقم التواصل: بالإضافة، وبتغيير الرقم، وبالاسترجاع من المحذوفات
+        $unique = function (Owner $owner) {
+            $taken = static::withPhone($owner->phone, $owner->id);
+            if ($taken) throw \Illuminate\Validation\ValidationException::withMessages(['phone' => $taken->takenMessage()]);
+        };
+        static::creating($unique);
+        static::restoring($unique);
+        static::updating(function (Owner $owner) use ($unique) {
+            if (\App\Support\Phone::key($owner->phone) !== \App\Support\Phone::key($owner->getOriginal('phone'))) $unique($owner);
+        });
         static::saving(function (Owner $owner) {
             $details = self::STAGES[$owner->sale_stage] ?? [];
             if (!in_array($owner->sale_stage_detail, $details, true)) $owner->sale_stage_detail = $owner->sale_stage === 'موافقة' ? 'مراجعة' : null;

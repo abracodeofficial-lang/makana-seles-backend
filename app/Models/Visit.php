@@ -47,6 +47,13 @@ class Visit extends Model
         return $this->visit_date->toDateString() . ($this->visit_time ? ' الساعة ' . $this->visit_time->format('H:i') : '');
     }
 
+    // الحجز اكتمل: تأكد وانبعت الحجز واللوكيشن للعميل (اللوكيشن بس إذا العقار عليه رابط موقع)، أو الزيارة تمت
+    public function bookingComplete(): bool
+    {
+        return $this->status === 'تمت' || ($this->status === 'مؤكدة' && $this->booking_sent_at
+            && ($this->location_sent_at || !$this->property?->map_url));
+    }
+
     // ---- Scopes ----
     public function scopeToday($q)    { return $q->whereDate('visit_date', today()); }
     public function scopeUpcoming($q) { return $q->whereDate('visit_date', '>=', today()); }

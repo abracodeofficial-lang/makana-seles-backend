@@ -2,7 +2,7 @@
 
 namespace App\Services;
 
-use App\Models\{Lead, LeadRequest, LeadRequestUpdate};
+use App\Models\{Lead, LeadRequest, LeadRequestUpdate, Visit};
 
 // منطق طلبات المهتم: سجل الأحداث التلقائية + مزامنة ملخص المهتم (اللي بيعتمد عليه الجدول والفلاتر)
 class LeadRequestService
@@ -29,6 +29,21 @@ class LeadRequestService
         if (!$level || $level === $lead->update_status) return null;
         $lead->update(['update_status' => $level]);
         return $level;
+    }
+
+    // حجز الزيارة اكتمل: الطلب بينتقل لمرحلة الزيارة لحاله. لقدّام بس — اللي وصل أبعد ما بيرجع
+    public static function visitBooked(Visit $visit): bool
+    {
+        if (!$visit->property_id || !$visit->bookingComplete()) return false;
+        $r = LeadRequest::where('lead_id', $visit->lead_id)->where('property_id', $visit->property_id)
+            ->where('request_status', '!=', 'مغلق')->latest('id')->first();
+        if (!$r || !in_array($r->specialist_stage, [null, Lead::SPECIALIST_STAGES[0]], true)) return false;
+
+        $r->update(['specialist_stage' => 'زيارة']);
+        $level = self::followStage($r);
+        self::log($r, 'اكتمل حجز الزيارة، والعميل انتقل لمرحلة الزيارة' . ($level ? " · درجة الاهتمام: {$level}" : ''));
+        self::syncLead($r->lead()->first());
+        return true;
     }
 
     // ملخص المهتم = من طلباته: مفتوح إذا في طلب مفتوح، أقرب متابعة، آخر تحديث، آخر أخصائي

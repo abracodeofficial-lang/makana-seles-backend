@@ -145,6 +145,7 @@ class LeadRequestController extends BaseController
                 ->where(fn($q) => $q->where('operation_employee_id', $user->id)->orWhere('broker_employee_id', $user->id))->exists();
         if (!$mine) return $this->error('الزيارة مش لعميل عندك', 403);
 
+        $moved = 'اكتمل الحجز، والعميل انتقل لمرحلة الزيارة';
         // كل خطوة بتبين بسجل الطلب المشترك بين الأوبريشن والأخصائي
         $log = function (string $body) use ($visit) {
             $r = $visit->property_id ? LeadRequest::where('lead_id', $visit->lead_id)->where('property_id', $visit->property_id)->first() : null;
@@ -154,11 +155,11 @@ class LeadRequestController extends BaseController
             if ($visit->status !== 'مؤكدة') return $this->error('أكّد الحجز قبل ما ترسله للعميل', 422);
             $visit->update(['booking_sent_at' => now()]);
             $log("إرسال حجز الزيارة ({$visit->when}) للعميل على واتساب");
-            return $this->success(null, 'انحفظ بسجل الطلب');
+            return $this->success(null, DB::transaction(fn() => Svc::visitBooked($visit)) ? $moved : 'انحفظ بسجل الطلب');
         }
         if ($visit->status === $data['status']) return $this->success(null, 'تم تحديث حالة الزيارة');
 
-        DB::transaction(function () use ($visit, $data, $user, $log) {
+        $done = DB::transaction(function () use ($visit, $data, $user, $log) {
             $result = in_array($data['status'], ['تمت', 'لم تتم'], true);
             $visit->update(['status' => $data['status'], 'result_by_id' => $result ? $user->id : null, 'result_at' => $result ? now() : null]);
             $log(match ($data['status']) {
@@ -171,8 +172,9 @@ class LeadRequestController extends BaseController
             // ملخص المهتم بيمشي مع آخر زيارة إله بس
             $latest = Visit::where('lead_id', $visit->lead_id)->orderByDesc('visit_date')->orderByDesc('id')->value('id');
             if ($visit->lead && $latest === $visit->id) $visit->lead->update(['visit_status' => $data['status']]);
+            return Svc::visitBooked($visit);
         });
-        return $this->success(null, 'تم تحديث حالة الزيارة');
+        return $this->success(null, $done ? $moved : 'تم تحديث حالة الزيارة');
     }
 
     // GET /api/lead-requests/board?role=specialist|operation&employee_id=
@@ -309,9 +311,10 @@ class LeadRequestController extends BaseController
         $code = $r->property->property_code;
         Svc::log($r, "إرسال لوكيشن العقار {$code} للعميل على واتساب" . (!empty($data['visit_date']) ? " · الزيارة المتوقعة {$data['visit_date']}" . (!empty($data['visit_time']) ? " الساعة {$data['visit_time']}" : '') : ''));
         // إذا في زيارة محجوزة لنفس العقار، خطوة اللوكيشن فيها بتصير منجزة
-        Visit::where('lead_id', $r->lead_id)->where('property_id', $r->property_id)->whereNotIn('status', Visit::CLOSED)
-            ->latest('id')->first()?->update(['location_sent_at' => now()]);
-        return $this->success(null, 'انحفظ بسجل الطلب');
+        $visit = Visit::where('lead_id', $r->lead_id)->where('property_id', $r->property_id)->whereNotIn('status', Visit::CLOSED)->latest('id')->first();
+        $visit?->update(['location_sent_at' => now()]);
+        $moved = $visit && DB::transaction(fn() => Svc::visitBooked($visit));
+        return $this->success(null, $moved ? 'اكتمل الحجز، والعميل انتقل لمرحلة الزيارة' : 'انحفظ بسجل الطلب');
     }
 
     // PUT /api/lead-request-updates/{id} — تعديل تحديث: النسخة القديمة بتنحفظ وباين مين عدّل

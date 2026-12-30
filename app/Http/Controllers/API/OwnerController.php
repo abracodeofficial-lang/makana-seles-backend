@@ -34,11 +34,11 @@ class OwnerController extends BaseController
         ];
     }
 
-    // كل حقول فورم المالك إلزامية، ما عدا الإضافة السريعة من فورم العقار (quick)
+    // كل حقول فورم المالك إلزامية ما عدا الاسم والملاحظات. ومش مطلوبة بالإضافة السريعة من فورم العقار (quick)
     private const REQUIRED = [
-        'name' => 'اسم المعلن', 'property_type_id' => 'نوع العقار', 'area' => 'المساحة', 'city_id' => 'المدينة', 'neighborhood_id' => 'الحي',
+        'property_type_id' => 'نوع العقار', 'area' => 'المساحة', 'city_id' => 'المدينة', 'neighborhood_id' => 'الحي',
         'map_url' => 'لوكيشن', 'ad_url' => 'رابط الإعلان', 'ad_source' => 'مصدر الإعلان', 'marketing_type_id' => 'فئة العقار',
-        'location_category' => 'فئة الموقع', 'price_category' => 'فئة السعر', 'sales_specialist_id' => 'أخصائي البيع',
+        'location_category' => 'فئة الموقع', 'price_category' => 'فئة السعر',
     ];
 
     private function assertComplete(Request $request, ?Owner $owner = null): void

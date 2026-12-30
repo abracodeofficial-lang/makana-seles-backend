@@ -34,6 +34,26 @@ class OwnerController extends BaseController
         ];
     }
 
+    // كل حقول فورم المالك إلزامية، ما عدا الإضافة السريعة من فورم العقار (quick)
+    private const REQUIRED = [
+        'name' => 'اسم المعلن', 'property_type_id' => 'نوع العقار', 'area' => 'المساحة', 'city_id' => 'المدينة', 'neighborhood_id' => 'الحي',
+        'map_url' => 'لوكيشن', 'ad_url' => 'رابط الإعلان', 'ad_source' => 'مصدر الإعلان', 'marketing_type_id' => 'فئة العقار',
+        'location_category' => 'فئة الموقع', 'price_category' => 'فئة السعر', 'sales_specialist_id' => 'أخصائي البيع',
+    ];
+
+    private function assertComplete(Request $request, ?Owner $owner = null): void
+    {
+        // بالتعديل: الممنوع تفضية حقل معبّى، والقديم الناقص بيضل يتعدّل من الجدول
+        $missing = array_filter(self::REQUIRED, fn($label, $key) => blank($request->input($key))
+            && (!$owner || ($request->exists($key) && filled($owner->$key))), ARRAY_FILTER_USE_BOTH);
+        // مدينة ما إلها أحياء بالنظام
+        if (isset($missing['neighborhood_id']) && $request->filled('city_id')
+            && !\DB::table('neighborhoods')->where('city_id', $request->input('city_id'))->exists()) unset($missing['neighborhood_id']);
+        if ($missing) {
+            throw \Illuminate\Validation\ValidationException::withMessages(array_map(fn($label) => ["$label مطلوب"], $missing));
+        }
+    }
+
     // كود المالك بيتولّد من آخر 4 أرقام بالواتساب، وإذا ما انكتب بيكون نفس رقم التواصل
     private const MESSAGES = [
         'phone.required'    => 'رقم التواصل مطلوب',
@@ -199,6 +219,8 @@ class OwnerController extends BaseController
             'notes'                     => 'nullable|string',
         ] + $this->requestRules(), self::MESSAGES);
 
+        if (!$request->boolean('quick')) $this->assertComplete($request);
+
         $data['whatsapp'] ??= $data['phone'];
         $data['created_by'] = $request->user()->id;
         $owner = Owner::create($data);
@@ -242,6 +264,8 @@ class OwnerController extends BaseController
             'sales_employee_leads_id'  => 'nullable|exists:employees,id',
             'notes'                    => 'nullable|string',
         ] + $this->requestRules(), self::MESSAGES);
+
+        $this->assertComplete($request, $owner);
 
         // واتساب فاضي = نفس رقم التواصل
         if (array_key_exists('whatsapp', $data)) $data['whatsapp'] ??= $data['phone'] ?? $owner->phone;

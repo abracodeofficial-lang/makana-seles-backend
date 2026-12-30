@@ -195,12 +195,13 @@ class LeadController extends BaseController
             'request_status'        => 'nullable|in:مفتوح,مغلق',
             'update_status'         => ['required', \Illuminate\Validation\Rule::in(\App\Models\InterestLevel::allowed())],
             'update_date'           => 'nullable|date',
-            'property_ids'          => 'nullable|array',
+            'property_ids'          => 'required|array|min:1',
             'property_ids.*'        => 'integer|exists:properties,id',
         ], self::TRIAL_DATE_MESSAGES + [
             'follow_up_date.required_with'   => 'حدد موعد المتابعة الجاية',
             'operation_employee_id.required' => 'اختار موظف الأوبريشن',
             'update_status.required'         => 'اختار درجة الاهتمام',
+            'property_ids.required'          => 'كود العقار إلزامي: اختار العقار أو أضف عقار جديد',
         ]);
         $data['created_by'] = $request->user()->id;
         unset($data['property_ids']);
@@ -249,6 +250,8 @@ class LeadController extends BaseController
             'request_status', 'operation_status', 'operation_employee_id', 'specialist_stage', 'agreed_amount', 'broker_employee_id', 'assigned_to_specialist_at']);
         $request->has('phone') ? $this->phoneLock(fn() => $lead->update($changes)) : $lead->update($changes);
         if ($request->has('property_ids')) {
+            // المهتمين القدامى بدون عقار بيضلوا يتعدلوا، بس اللي عليه عقار ما بيصير بدون
+            if (!$request->input('property_ids') && $lead->properties()->exists()) return $this->error('كود العقار إلزامي، ضيف عقار بدل اللي شلته', 422);
             $this->syncProperties($lead, $request->input('property_ids') ?? []);
             LeadRequestService::ensureRequests($lead);
         }
@@ -331,40 +334,36 @@ class LeadController extends BaseController
         return $this->success($property);
     }
 
-    // POST /api/leads/property — { code, property_type_id }: المهتم سأل عن عقار كوده مش موجود بالنظام.
-    // بينحفظ بقسم العقارات بالكود والنوع بس، وما بينبعت للمراجعة ولا بينتشر قبل ما تكتمل بياناته
-    public function propertyStore(Request $request): JsonResponse
+    // عقار جديد من فورم المهتم: النوع إجباري ونوع التسويق اختياري، والكود بيعطيه النظام
+    private function newPropertyInput(Request $request): array
     {
         $u = $request->user();
         abort_unless($u->isAdmin() || $u->hasPermission('leads', 'add') || $u->hasPermission('leads', 'edit'), 403);
-        $code = mb_strtoupper(preg_replace('/\s+/u', '', (string) $request->input('code')));
-        $request->merge(['code' => $code])->validate([
-            'code'             => ['required', 'regex:/^F?[1-7]\d{3}$/'],
-            'property_type_id' => 'required|exists:property_types,id',
-        ], [
-            'code.required'             => 'اكتب كود العقار',
-            'code.regex'                => 'كود العقار لازم يكون 4 أرقام، وقبلها F إذا اتفاق مرن',
-            'property_type_id.required' => 'اختار نوع العقار',
-            'property_type_id.exists'   => 'اختار نوع العقار',
-        ]);
+        return $request->validate([
+            'property_type_id'    => 'required|exists:property_types,id',
+            'marketing_agreement' => 'nullable|in:عقد وساطة,اتفاق مرن',
+        ], ['property_type_id.*' => 'اختار نوع العقار']) + ['marketing_agreement' => null];
+    }
 
-        return PropertyCode::locked(function () use ($code, $request, $u) {
-            // نفس الرقم مع F أو بدونها = نفس العقار
-            $digits = ltrim($code, 'F');
-            $taken  = Property::withTrashed()->whereIn('property_code', [$digits, 'F' . $digits])->first(['id', 'property_code', 'deleted_at']);
-            if ($taken) return $this->error($taken->deleted_at ? "الكود {$taken->property_code} لعقار محذوف، اكتب كود تاني" : "الكود {$taken->property_code} موجود، اختاره من القائمة", 422);
+    // GET /api/leads/property-next-code?property_type_id=&marketing_agreement= — الكود المتوقع (الأكيد بيتحدد عند الحفظ)
+    public function propertyNextCode(Request $request): JsonResponse
+    {
+        $data = $this->newPropertyInput($request);
+        return $this->success(['code' => PropertyCode::nextForType((int) $data['property_type_id'], $data['marketing_agreement'])]);
+    }
 
-            $property = Property::create([
-                'property_code'       => $code,
-                'name'                => \App\Models\PropertyType::find($request->integer('property_type_id'))->name . ' للبيع',
-                'property_type_id'    => $request->integer('property_type_id'),
-                'marketing_agreement' => $code[0] === 'F' ? PropertyCode::FLEXIBLE : null,
-                'status'              => 'متاح',
-                'created_by'          => $u->id,
-            ]);
-            return $this->success(Property::with(['propertyType:id,name', 'city:id,name', 'neighborhood:id,name'])
-                ->find($property->id, ['id', 'property_code', 'property_type_id', 'city_id', 'neighborhood_id', 'listed_price']), 'انضاف العقار لقسم العقارات', 201);
-        });
+    // POST /api/leads/property — بينحفظ بقسم العقارات بالكود والنوع، وما بينبعت للمراجعة ولا بينتشر قبل ما تكتمل بياناته
+    public function propertyStore(Request $request): JsonResponse
+    {
+        $data = $this->newPropertyInput($request);
+        $property = PropertyCode::locked(fn() => Property::create($data + [
+            'property_code' => PropertyCode::nextForType((int) $data['property_type_id'], $data['marketing_agreement']),
+            'name'          => \App\Models\PropertyType::find($data['property_type_id'])->name . ' للبيع',
+            'status'        => 'متاح',
+            'created_by'    => $request->user()->id,
+        ]));
+        return $this->success(Property::with(['propertyType:id,name', 'city:id,name', 'neighborhood:id,name'])
+            ->find($property->id, ['id', 'property_code', 'property_type_id', 'city_id', 'neighborhood_id', 'listed_price']), "انضاف العقار بكود {$property->property_code}", 201);
     }
 
     // GET /api/leads/property-suggest?q=7 — اقتراحات أثناء الكتابة (اللي بيبلّش فيها الكود أول)

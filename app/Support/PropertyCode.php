@@ -2,7 +2,7 @@
 
 namespace App\Support;
 
-use App\Models\{MarketingType, Property};
+use App\Models\{MarketingType, Property, PropertyType};
 use Illuminate\Support\Facades\Cache;
 
 // كود العقار (4 خانات) بيعطيه النظام حسب فئة العقارات، وما حدا بيكتبه:
@@ -17,7 +17,17 @@ class PropertyCode
 
     public static function next(int $marketingTypeId, ?string $agreement): string
     {
-        $project = str_contains((string) MarketingType::find($marketingTypeId)?->name, 'مشاريع');
+        return self::pick(str_contains((string) MarketingType::find($marketingTypeId)?->name, 'مشاريع'), $agreement);
+    }
+
+    // قبل ما تتحدد الفئة: أرض وعمارة = أفراد (12xx)، والباقي (فلل، أدوار، شقق...) = مشاريع (7xxx)
+    public static function nextForType(int $propertyTypeId, ?string $agreement): string
+    {
+        return self::pick(!preg_match('/^(أرض|ارض|أراضي|عمار)/u', trim((string) PropertyType::find($propertyTypeId)?->name)), $agreement);
+    }
+
+    private static function pick(bool $project, ?string $agreement): string
+    {
         [$last, $max] = $project ? self::PROJECT : self::INDIVIDUAL;
 
         // المحذوف كمان محسوب، حتى الكود ما يرجع لعقار تاني

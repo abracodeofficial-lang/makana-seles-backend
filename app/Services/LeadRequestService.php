@@ -17,6 +17,20 @@ class LeadRequestService
         ]);
     }
 
+    // درجة الاهتمام بتتبع مرحلة الرحلة تلقائياً. إذا للمهتم أكتر من طلب مفتوح: المرحلة الأبعد هي اللي بتحدد.
+    // بتشتغل عند نقل المرحلة بس، فالدرجات القديمة بتضل زي ما هي. بترجّع اسم الدرجة إذا تغيّرت
+    public static function followStage(LeadRequest $r): ?string
+    {
+        $lead   = Lead::findOrFail($r->lead_id);
+        $order  = array_flip(Lead::SPECIALIST_STAGES);
+        $stages = $lead->requests()->where('request_status', '!=', 'مغلق')->whereKeyNot($r->id)->pluck('specialist_stage')->push($r->specialist_stage);
+        $stage  = $stages->filter(fn($s) => isset($order[$s]))->sortByDesc(fn($s) => $order[$s])->first();
+        $level  = $stage ? \App\Models\InterestLevel::named(Lead::STAGE_LEVELS[$stage]) : null;
+        if (!$level || $level === $lead->update_status) return null;
+        $lead->update(['update_status' => $level]);
+        return $level;
+    }
+
     // ملخص المهتم = من طلباته: مفتوح إذا في طلب مفتوح، أقرب متابعة، آخر تحديث، آخر أخصائي
     public static function syncLead(Lead $lead): void
     {

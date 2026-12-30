@@ -63,6 +63,8 @@ class LeadRequestController extends BaseController
         [$role, , , , $own] = $this->scope($request);
         $sold  = \App\Models\InterestLevel::named('sold');
         $today = now(config('app.business_timezone'))->toDateString();
+        // مهتم باع بطلب معيّن: هاد الطلب بس بينحسب بيع، مش باقي طلباته
+        $soldLeads = LeadRequest::where('specialist_stage', 'بيع')->pluck('lead_id')->flip();
 
         $rows = LeadRequest::whereHas('lead')
             ->where($own)
@@ -72,7 +74,7 @@ class LeadRequestController extends BaseController
                 'operationEmployee:id,full_name', 'brokerEmployee:id,full_name',
             ])
             ->orderByDesc('created_at')->orderByDesc('id')->get()
-            ->map(function (LeadRequest $r) use ($today, $sold) {
+            ->map(function (LeadRequest $r) use ($today, $sold, $soldLeads) {
                 $f = $r->follow_up_date?->toDateString();
                 return [
                     'id'                 => $r->id,
@@ -83,7 +85,7 @@ class LeadRequestController extends BaseController
                     'handed_over'        => (bool) $r->broker_employee_id,
                     'specialist_stage'   => $r->specialist_stage ?: ($r->broker_employee_id ? Lead::SPECIALIST_STAGES[0] : null),
                     // بيع: وصل مرحلة البيع أو المهتم درجته "تم البيع"
-                    'sold'               => $r->specialist_stage === 'بيع' || ($sold && $r->lead->update_status === $sold),
+                    'sold'               => $r->specialist_stage === 'بيع' || ($sold && $r->lead->update_status === $sold && !isset($soldLeads[$r->lead_id])),
                     'operation_employee' => $r->operationEmployee,
                     'broker_employee'    => $r->brokerEmployee,
                     'follow_up_date'     => $f,
@@ -403,8 +405,9 @@ class LeadRequestController extends BaseController
                 'specialist_stage' => $data['specialist_stage'],
                 'agreed_amount'    => $data['specialist_stage'] === 'حجز' ? $data['agreed_amount'] : $r->agreed_amount,
             ]);
+            $level = Svc::followStage($r);
             Svc::log($r, ($r->broker_employee_id ? 'مرحلة الأخصائي' : 'مرحلة العميل') . ": {$data['specialist_stage']}" . ($data['specialist_stage'] === 'حجز'
-                ? ' · المبلغ المتفق عليه ' . number_format((float) $data['agreed_amount']) . ' ريال' : ''));
+                ? ' · المبلغ المتفق عليه ' . number_format((float) $data['agreed_amount']) . ' ريال' : '') . ($level ? " · درجة الاهتمام: {$level}" : ''));
         });
 
         if ($data['specialist_stage'] === 'حجز') {
@@ -413,7 +416,7 @@ class LeadRequestController extends BaseController
                 "المهتم {$lead->name} ({$lead->lead_code}) وصل لمرحلة حجز بمبلغ متفق عليه " .
                     number_format((float) $data['agreed_amount'], 2) . ' ريال.', 'حجز', "/leads?lead={$lead->id}"));
         }
-        return $this->done($r, 'تم تحديث مرحلة العميل');
+        return $this->done($r, 'تم تحديث المرحلة ودرجة الاهتمام');
     }
 
     // PATCH /api/lead-requests/{id}/operation-status

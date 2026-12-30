@@ -223,9 +223,15 @@ class LeadController extends BaseController
         return $this->success($lead->load(['propertyType', 'city', self::PROPERTY_SUMMARY, ...self::PROPERTY_SUMMARY_RELS]), 'تم إضافة المهتم بنجاح', 201);
     }
 
+    // درجة الاهتمام بتتبع مرحلة الرحلة لحالها، وتعديلها بالإيد للأدمن بس
+    private const LEVEL_LOCKED = 'درجة الاهتمام بتتغير لحالها مع رحلة العميل، وتعديلها للأدمن بس';
+
     public function update(Request $request, int $id): JsonResponse
     {
         $lead = Lead::findOrFail($id);
+        if ($request->has('update_status') && $request->input('update_status') !== $lead->update_status) {
+            abort_unless($request->user()->isAdmin(), 403, self::LEVEL_LOCKED);
+        }
         $request->validate([
             'name'           => 'nullable|string|max:255',
             'applicant_type' => 'sometimes|required|in:' . implode(',', self::APPLICANT_TYPES),
@@ -350,6 +356,7 @@ class LeadController extends BaseController
 
     public function updateStatus(Request $request, int $id): JsonResponse
     {
+        abort_unless($request->user()->isAdmin(), 403, self::LEVEL_LOCKED);
         $request->validate([
             'update_status'  => ['required', \Illuminate\Validation\Rule::in(\App\Models\InterestLevel::allowed(Lead::whereKey($id)->value('update_status')))],
             'update_notes'   => 'nullable|string',

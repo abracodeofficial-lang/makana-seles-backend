@@ -51,6 +51,35 @@ class PropertyController extends BaseController
             'commission_rate.regex' => 'عمولة مكانة: اختار النسبة من القائمة'], self::BASIC_REQUIRED);
     }
 
+    // عقار الهولد: الكود وتاريخ الإضافة بينكتبوا بالإيد (بالإضافة وبالتعديل). بيرجّع الكود والتاريخ الجاهزين للحفظ
+    private function holdInput(Request $request, ?Property $current = null): array
+    {
+        $rule = $current ? 'sometimes' : 'bail';
+        $request->merge(array_filter(['property_code' => mb_strtoupper(trim(preg_replace('/\s+/u', ' ', (string) $request->input('property_code'))))], fn() => $request->has('property_code')));
+        $request->validate([
+            'property_code' => [$rule, 'required', 'string', 'max:30', 'regex:/^[\p{L}\p{N}][\p{L}\p{N} _\/-]*$/u'],
+            'created_date'  => [$rule, 'required', 'date_format:Y-m-d', 'after:2000-01-01', 'before_or_equal:' . now(config('app.business_timezone'))->toDateString()],
+        ], [
+            'property_code.required' => 'اكتب كود العقار', 'property_code.max' => 'الكود طويل (30 حرف كحد أقصى)', 'property_code.regex' => 'الكود بيقبل حروف وأرقام و - _ / بس',
+            'created_date.required' => 'حدد تاريخ الإضافة', 'created_date.before_or_equal' => 'تاريخ الإضافة ما بيصير بعد اليوم', 'created_date.*' => 'تاريخ الإضافة مش صحيح',
+        ]);
+        $out = [];
+        if ($request->has('property_code')) {
+            $code = $request->input('property_code');
+            // 7190 وF7190 نفس العقار، والمحذوف كوده محجوز
+            $same  = preg_match('/^F?(\d{4})$/', $code, $m) ? [$m[1], 'F' . $m[1]] : [$code];
+            $taken = Property::withTrashed()->whereIn('property_code', $same)->when($current, fn($q) => $q->where('id', '!=', $current->id))->first(['id', 'property_code', 'deleted_at']);
+            if ($taken) throw \Illuminate\Validation\ValidationException::withMessages(['property_code' => "الكود {$taken->property_code} مستخدم" . ($taken->deleted_at ? ' لعقار محذوف' : ' لعقار تاني')]);
+            $out['property_code'] = $code;
+        }
+        // نفس اليوم المحفوظ ما بيتغير وقته
+        if ($request->filled('created_date') && $request->input('created_date') !== $current?->created_at?->toDateString()) {
+            $day = $request->input('created_date');
+            $out['created_at'] = !$current && $day === now()->toDateString() ? now() : \Illuminate\Support\Carbon::parse($day)->setTime(12, 0);
+        }
+        return $out;
+    }
+
     private function fillDefaults(array $data): array
     {
         foreach (self::NOT_NULL_DEFAULTS as $key => $default) {
@@ -121,6 +150,7 @@ class PropertyController extends BaseController
         if ($request->created_by)        $request->created_by === 'none' ? $query->whereNull('created_by') : $query->where('created_by', $request->created_by);
         \App\Support\PriceCategories::apply($query, $request->price_range);
         \App\Support\PublishState::apply($query, $request->publish_state);
+        if ($request->filled('is_hold')) $query->where('is_hold', $request->boolean('is_hold'));
 
         return $query;
     }
@@ -373,13 +403,20 @@ class PropertyController extends BaseController
 
         $data = $this->fillDefaults($this->resolveArea($data));
         $data['created_by'] = $request->user()->id;
-        $property = PropertyCode::locked(function () use ($data) {
+        $hold = $request->boolean('is_hold');
+        $property = PropertyCode::locked(function () use ($data, $hold, $request) {
+            if ($hold) {
+                $property = (new Property(['is_hold' => true] + $data))->forceFill($this->holdInput($request));
+                $property->save();
+                return $property;
+            }
             $code = PropertyCode::next((int) $data['marketing_type_id'], $data['marketing_agreement'] ?? null);
             $data['description'] = PropertyCode::inDescription($data['description'] ?? null, $code);
             return Property::create(['property_code' => $code] + $data);
         });
         // العقار المكتمل بيروح لمراجعة المدير لحاله (اللي مش جاهز بينحفظ كمسودة)
-        app(\App\Services\Publishing\PublicationService::class)->submitForReview($property, $request->user());
+        // والهولد ما بينبعت لحاله: زر الإرسال للمراجعة بيضل موجود لما يصير جاهز
+        if (!$hold) app(\App\Services\Publishing\PublicationService::class)->submitForReview($property, $request->user());
         // العقار انضاف من مسودة: المسودة خلصت
         if ($request->filled('draft_id')) \App\Models\PropertyDraft::whereKey($request->integer('draft_id'))->delete();
 
@@ -391,7 +428,7 @@ class PropertyController extends BaseController
             "/properties/{$property->id}"
         );
 
-        return $this->success($property->load(['owner', 'propertyType', 'city']), 'تم إضافة العقار وإرساله لمراجعة المدير', 201);
+        return $this->success($property->load(['owner', 'propertyType', 'city']), $hold ? 'تم إضافة عقار الهولد' : 'تم إضافة العقار وإرساله لمراجعة المدير', 201);
     }
 
     // PATCH /api/properties/{id}/status — فريق أوبريشن الملاك والأدمن بس
@@ -461,9 +498,13 @@ class PropertyController extends BaseController
             'status'             => 'sometimes|required|in:متاح,محجوز,مباع',
         ]);
         $agreement = $property->marketing_agreement;
-        $property->update($this->fillDefaults($this->resolveArea($request->except(array_merge(['property_code', 'legacy_property_code', 'created_by'], $canStatus ? [] : ['status'])))));
+        $holdData  = $property->is_hold ? $this->holdInput($request, $property) : [];
+        if ($holdData) $property->forceFill($holdData);
+        $property->update($this->fillDefaults($this->resolveArea($request->except(array_merge(['property_code', 'legacy_property_code', 'created_by', 'is_hold'], $canStatus ? [] : ['status'])))));
         // الكود مقفول: بيتغير بس لما يتغير نوع التسويق (F)، أو لعقار لسا على الكود القديم وانحطت فئته
-        if (!PropertyCode::valid($property->property_code)) {
+        // والهولد كوده زي ما انكتب
+        if ($property->is_hold) {
+        } elseif (!PropertyCode::valid($property->property_code)) {
             if ($property->marketing_type_id) PropertyCode::locked(fn() => $property->update([
                 'legacy_property_code' => $property->legacy_property_code ?: $property->property_code,
                 'property_code'        => PropertyCode::next((int) $property->marketing_type_id, $property->marketing_agreement),

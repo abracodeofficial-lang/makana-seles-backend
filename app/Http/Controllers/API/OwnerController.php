@@ -2,17 +2,46 @@
 
 namespace App\Http\Controllers\API;
 
-use App\Models\{Owner, Property, PropertyType, NotificationLog};
+use App\Models\{Owner, NotificationLog};
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class OwnerController extends BaseController
 {
     private const OWNER_TYPES = ['مالك', 'وكيل', 'وسيط', 'مكتب', 'مطور', 'مشروع'];
 
-    // كود المالك بيتولّد من آخر 4 أرقام بالواتساب — فالواتساب إجباري
-    private const WHATSAPP_MESSAGES = [
-        'whatsapp.required' => 'رقم الواتساب مطلوب',
+    private const RELATIONS = ['city', 'neighborhood:id,name', 'propertyType:id,name', 'marketingType:id,name',
+        'salesSpecialist:id,full_name', 'salesEmployeeOwners:id,full_name', 'salesEmployeeLeads:id,full_name'];
+
+    // حقول طلب المعلن (نفسها بالإضافة والتعديل)
+    private function requestRules(): array
+    {
+        return [
+            'property_type_id'    => 'nullable|exists:property_types,id',
+            'marketing_type_id'   => 'nullable|exists:marketing_types,id',
+            'neighborhood_id'     => 'nullable|exists:neighborhoods,id',
+            'sales_specialist_id' => 'nullable|exists:employees,id',
+            'location_category'   => ['nullable', Rule::in(\App\Support\Directions::ALLOWED)],
+            'price_category'      => ['nullable', Rule::in(\App\Support\PriceCategories::labels())],
+            'area'                => 'nullable|numeric|min:0|max:999999999',
+            'map_url'             => 'nullable|url:http,https|max:2000',
+            'ad_url'              => 'nullable|url:http,https|max:2000',
+            'ad_source'           => 'nullable|string|max:100',
+            'sale_stage'          => ['sometimes', Rule::in(array_keys(Owner::STAGES))],
+            'sale_stage_detail'   => ['nullable', Rule::in(array_merge(...array_values(Owner::STAGES)))],
+            'request_status'      => ['sometimes', Rule::in(Owner::STATUSES)],
+        ];
+    }
+
+    // كود المالك بيتولّد من آخر 4 أرقام بالواتساب، وإذا ما انكتب بيكون نفس رقم التواصل
+    private const MESSAGES = [
+        'phone.required'    => 'رقم التواصل مطلوب',
+        'phone.regex'       => 'رقم التواصل لازم يكون فيه 4 أرقام على الأقل',
+        'type.required'     => 'اختار صفة المعلن',
+        'area.numeric'      => 'المساحة لازم تكون رقم',
+        'map_url.url'       => 'رابط اللوكيشن مش صحيح',
+        'ad_url.url'        => 'رابط الإعلان مش صحيح',
         'whatsapp.regex'    => 'رقم الواتساب لازم يكون فيه 4 أرقام على الأقل',
         'whatsapp.max'      => 'رقم الواتساب طويل',
     ];
@@ -36,11 +65,24 @@ class OwnerController extends BaseController
         if ($request->price_update_from) $query->whereDate('price_update_date', '>=', $request->price_update_from);
         if ($request->price_update_to)   $query->whereDate('price_update_date', '<=', $request->price_update_to);
         if ($request->sales_employee_owners_id) $query->where('sales_employee_owners_id', $request->sales_employee_owners_id);
-        if ($request->property_type_id) $query->whereHas('properties', fn($p) => $p->where('property_type_id', $request->property_type_id));
+        // قيمة المالك نفسه، وإذا فاضية بناخدها من عقاراته
+        foreach (['property_type_id', 'marketing_type_id', 'location_category'] as $col) {
+            if ($v = $request->input($col)) $query->where(fn($q) => $q->where($col, $v)
+                ->orWhere(fn($w) => $w->whereNull($col)->whereHas('properties', fn($p) => $p->where($col, $v))));
+        }
+        if ($request->phone) {
+            $phone = \App\Support\Phone::strip($request->phone);
+            $query->where(fn($q) => $q->where('phone', 'like', "%{$phone}%")->orWhere('whatsapp', 'like', "%{$phone}%"));
+        }
+        if ($request->request_status)   $query->where('request_status', $request->request_status);
+        if ($request->stage)            $query->atStage($request->stage);
         if ($request->direction)        $query->whereHas('properties', fn($p) => $p->where('direction', $request->direction));
         if ($request->price_min)        $query->whereHas('properties', fn($p) => $p->where('listed_price', '>=', $request->price_min));
         if ($request->price_max)        $query->whereHas('properties', fn($p) => $p->where('listed_price', '<=', $request->price_max));
-        if ($request->price_range)      $query->whereHas('properties', fn($p) => \App\Support\PriceCategories::apply($p, $request->price_range));
+        if ($label = \App\Support\PriceCategories::LABELS[$request->price_range] ?? null) {
+            $query->where(fn($q) => $q->where('price_category', $label)
+                ->orWhere(fn($w) => $w->whereNull('price_category')->whereHas('properties', fn($p) => \App\Support\PriceCategories::apply($p, $request->price_range))));
+        }
 
         return $query;
     }
@@ -48,85 +90,73 @@ class OwnerController extends BaseController
     // GET /api/owners
     public function index(Request $request): JsonResponse
     {
-        $query = $this->applyFilters(
-            Owner::with(['city', 'salesEmployeeOwners:id,full_name', 'salesEmployeeLeads:id,full_name'])
-                ->withCount('properties'),
-            $request
-        );
+        $query = $this->applyFilters(Owner::with($this->factRelations())->withCount('properties'), $request);
 
-        // إحصائيات أعلى الصفحة — بتتبع نفس الفلاتر المطبّقة على الجدول.
-        // كل قسم بوكسات بيتجاهل فلتره الخاص (حتى لما تختار نوع، باقي الأنواع ما بتصير صفر).
-        $without    = fn(?string $key) => new Request($key ? $request->except([$key, 'page']) : $request->except('page'));
-        $ownersBase = fn(?string $key = null) => $this->applyFilters(Owner::query(), $without($key));
-        // عقارات الملاك المطابقين — ومع فلاتر العقار نفسها (النوع/الاتجاه/السعر) على مستوى العقار
-        $propsBase  = function (?string $key = null) use ($ownersBase, $without) {
-            $r = $without($key);
-            $q = Property::whereIn('owner_id', $ownersBase($key)->select('owners.id'));
-            if ($r->property_type_id) $q->where('property_type_id', $r->property_type_id);
-            if ($r->direction)        $q->where('direction', $r->direction);
-            if ($r->price_range)      \App\Support\PriceCategories::apply($q, $r->price_range);
-            return $q;
-        };
+        // أرقام الداش بورد بتتبع الفلاتر المطبّقة، وكل قسم بيتجاهل فلتره الخاص
+        $base = fn(?string $key = null) => $this->applyFilters(Owner::query(), new Request($request->except(['page', $key])));
 
-        $stats = [
-            'total'               => $ownersBase()->count(),
-            'properties_added'    => $propsBase()->count(),
-            'properties_accepted' => $propsBase()->where('status', 'متاح')->count(),
-            'properties_verified' => $propsBase()->where('is_verified', true)->count(),
-        ];
+        $stages = $base('stage')->selectRaw('sale_stage, sale_stage_detail, count(*) as n')->groupBy('sale_stage', 'sale_stage_detail')->get();
+        $count  = fn(string $stage, ?string $detail = null) => (int) $stages->where('sale_stage', $stage)
+            ->when($detail, fn($c) => $c->where('sale_stage_detail', $detail === 'none' ? null : $detail))->sum('n');
+        $details = fn(string $stage) => collect(Owner::STAGES[$stage])
+            ->map(fn($d) => ['value' => "{$stage}:{$d}", 'label' => $d, 'count' => $count($stage, $d)]);
+        $statuses = $base('request_status')->selectRaw('request_status, count(*) as n')->groupBy('request_status')->pluck('n', 'request_status');
 
-        $ownerTypeCounts = $ownersBase('type')->selectRaw('type, count(*) as count')->groupBy('type')->pluck('count', 'type');
-        $byOwnerType = collect(self::OWNER_TYPES)
-            ->map(fn($t) => ['label' => $t, 'count' => (int) ($ownerTypeCounts[$t] ?? 0)])->values();
-
-        $typeCounts = $propsBase('property_type_id')->selectRaw('property_type_id, count(*) as count')
-            ->whereNotNull('property_type_id')->groupBy('property_type_id')->pluck('count', 'property_type_id');
-        $byPropertyType = PropertyType::orderBy('id')->get(['id', 'name', 'is_active'])
-            ->filter(fn($t) => $t->is_active || isset($typeCounts[$t->id]))
-            ->map(fn($t) => ['id' => $t->id, 'label' => $t->name, 'count' => (int) ($typeCounts[$t->id] ?? 0)])->values();
-
-        $dirCounts = $propsBase('direction')->selectRaw('direction, count(*) as count')
-            ->whereNotNull('direction')->groupBy('direction')->pluck('count', 'direction');
-        $byDirection = collect(\App\Support\Directions::SHOWN)
-            ->map(fn($d) => ['label' => $d, 'count' => (int) ($dirCounts[$d] ?? 0)])->values();
-
-        $byPrice = collect(\App\Support\PriceCategories::LABELS)
-            ->map(fn($label, $key) => ['value' => $key, 'label' => $label,
-                'count' => \App\Support\PriceCategories::apply($propsBase('price_range'), $key)->count()])->values();
+        $page = $query->latest()->paginate(15);
+        $page->getCollection()->each(fn(Owner $o) => $this->withFacts($o));
 
         return response()->json([
-            'status'            => true,
-            'stats'             => $stats,
-            'by_owner_type'     => $byOwnerType,
-            'by_property_type'  => $byPropertyType,
-            'by_direction'      => $byDirection,
-            'by_price'          => $byPrice,
-            'data'              => $query->latest()->paginate(15)->toArray(),
+            'status'      => true,
+            'stats'       => ['total' => $base()->count()],
+            'by_stage'    => collect(Owner::STAGES)->keys()->map(fn($s) => ['value' => $s, 'label' => $s, 'count' => $count($s)]),
+            'by_approval' => $details('موافقة'),
+            'by_added'    => $details('إضافة')->push(['value' => 'إضافة:none', 'label' => 'غير محدد', 'count' => $count('إضافة', 'none')]),
+            'by_status'   => collect(Owner::STATUSES)->map(fn($s) => ['value' => $s, 'label' => $s, 'count' => (int) ($statuses[$s] ?? 0)]),
+            'specialists' => \App\Models\Employee::active()->where(fn($q) => $q->where('is_specialist', true)
+                ->orWhereIn('id', \App\Models\SpecialistPropertyTypeAssignment::select('employee_id')))->orderBy('full_name')->get(['id', 'full_name']),
+            'data'        => $page->toArray(),
         ]);
+    }
+
+    private function factRelations(): array
+    {
+        return [...self::RELATIONS, 'properties' => fn($q) => $q->with(['propertyType:id,name', 'marketingType:id,name', 'city:id,name', 'neighborhood:id,name'])];
+    }
+
+    // بيانات العقار المعروضة: من المالك نفسه، والفاضي من عقاراته المضافة (أول قيمتين مختلفتين)
+    private function withFacts(Owner $o): Owner
+    {
+        $from = fn(callable $get) => $o->properties->map($get)->filter()->unique()->take(2)->implode('، ') ?: null;
+        $o->setAttribute('facts', [
+            'property_type'     => $o->propertyType?->name ?? $from(fn($p) => $p->propertyType?->name),
+            'marketing_type'    => $o->marketingType?->name ?? $from(fn($p) => $p->marketingType?->name),
+            'area'              => $o->area ?? ($o->properties->count() === 1 ? ((float) $o->properties[0]->total_area ?: null) : null),
+            'city'              => $o->city?->name ?? $from(fn($p) => $p->city?->name),
+            'neighborhood'      => $o->neighborhood?->name ?? $from(fn($p) => $p->neighborhood?->name),
+            'location_category' => $o->location_category ?? $from(fn($p) => $p->location_category),
+            'price_category'    => $o->price_category ?? $from(fn($p) => \App\Support\PriceCategories::forProperty($p)),
+            'map_url'           => $o->map_url ?? ($o->properties->count() === 1 ? $o->properties[0]->map_url : null),
+        ]);
+        return $o->unsetRelation('properties');
     }
 
     // GET /api/owners/export — كل السجلات المطابقة للفلاتر، بدون تقسيم صفحات
     public function export(Request $request): JsonResponse
     {
         $records = $this->applyFilters(
-            Owner::with(['city', 'salesEmployeeOwners:id,full_name'])->withCount('properties'),
+            Owner::with($this->factRelations())->withCount('properties'),
             $request
         )->latest()->get();
 
-        return $this->success($records);
+        return $this->success($records->map(fn(Owner $o) => $this->withFacts($o)));
     }
 
     // GET /api/owners/{id}
     public function show(int $id): JsonResponse
     {
-        $owner = Owner::with([
-            'city', 'properties.propertyType', 'properties.city',
-            'salesEmployeeOwners:id,full_name,phone',
-            'salesEmployeeLeads:id,full_name,phone',
-            'createdBy:id,full_name',
-        ])->findOrFail($id);
+        $owner = Owner::with([...$this->factRelations(), 'createdBy:id,full_name'])->withCount('properties')->findOrFail($id);
 
-        return $this->success($owner);
+        return $this->success($this->withFacts($owner));
     }
 
     // POST /api/owners
@@ -149,8 +179,8 @@ class OwnerController extends BaseController
         $data = $request->validate([
             'name'                      => 'nullable|string|max:255',
             'type'                      => 'required|in:مالك,وكيل,وسيط,مكتب,مطور,مشروع',
-            'phone'                     => 'required|string|max:20',
-            'whatsapp'                  => ['required', 'string', 'max:20', 'regex:/(\D*\d){4,}/'],
+            'phone'                     => ['required', 'string', 'max:20', 'regex:/(\D*\d){4,}/'],
+            'whatsapp'                  => ['nullable', 'string', 'max:20', 'regex:/(\D*\d){4,}/'],
             'email'                     => 'nullable|email',
             'city_id'                   => 'nullable|exists:cities,id',
             'address'                   => 'nullable|string',
@@ -167,8 +197,9 @@ class OwnerController extends BaseController
             'sales_employee_owners_id'  => 'nullable|exists:employees,id',
             'sales_employee_leads_id'   => 'nullable|exists:employees,id',
             'notes'                     => 'nullable|string',
-        ], self::WHATSAPP_MESSAGES);
+        ] + $this->requestRules(), self::MESSAGES);
 
+        $data['whatsapp'] ??= $data['phone'];
         $data['created_by'] = $request->user()->id;
         $owner = Owner::create($data);
 
@@ -192,8 +223,8 @@ class OwnerController extends BaseController
         $data = $request->validate([
             'name'                     => 'sometimes|nullable|string|max:255',
             'type'                     => 'sometimes|in:مالك,وكيل,وسيط,مكتب,مطور,مشروع',
-            'phone'                    => 'sometimes|string|max:20',
-            'whatsapp'                 => ['sometimes', 'required', 'string', 'max:20', 'regex:/(\D*\d){4,}/'],
+            'phone'                    => ['sometimes', 'string', 'max:20', 'regex:/(\D*\d){4,}/'],
+            'whatsapp'                 => ['sometimes', 'nullable', 'string', 'max:20', 'regex:/(\D*\d){4,}/'],
             'email'                    => 'nullable|email',
             'city_id'                  => 'nullable|exists:cities,id',
             'address'                  => 'nullable|string',
@@ -210,8 +241,10 @@ class OwnerController extends BaseController
             'sales_employee_owners_id' => 'nullable|exists:employees,id',
             'sales_employee_leads_id'  => 'nullable|exists:employees,id',
             'notes'                    => 'nullable|string',
-        ], self::WHATSAPP_MESSAGES);
+        ] + $this->requestRules(), self::MESSAGES);
 
+        // واتساب فاضي = نفس رقم التواصل
+        if (array_key_exists('whatsapp', $data)) $data['whatsapp'] ??= $data['phone'] ?? $owner->phone;
         $owner->update($data);
 
         return $this->success($owner->fresh('city'), 'تم تحديث بيانات المالك');

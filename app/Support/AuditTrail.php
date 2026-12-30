@@ -48,6 +48,7 @@ class AuditTrail
         'city_id' => 'المدينة', 'neighborhood_id' => 'الحي', 'street' => 'عرض الشارع', 'street_width' => 'عرض الشارع', 'building_number' => 'رقم المبنى',
         'postal_code' => 'الرمز البريدي', 'has_brokerage_contract' => 'عقد وساطة', 'license_number' => 'رقم الترخيص', 'plan_number' => 'رقم المخطط',
         'plot_number' => 'رقم القطعة', 'direction' => 'الاتجاه', 'facade' => 'الواجهة', 'owner_id' => 'المالك', 'features' => 'الميزات', 'components' => 'المكونات',
+        'sale_stage' => 'رحلة البيع', 'sale_stage_detail' => 'تفاصيل المرحلة', 'sales_specialist_id' => 'أخصائي البيع', 'area' => 'المساحة', 'ad_url' => 'رابط الإعلان', 'ad_source' => 'مصدر الإعلان',
         'owner_code' => 'كود المالك', 'exclusive_status' => 'الحصرية', 'brokerage_status' => 'الوساطة', 'auction_status' => 'المزاد',
         'sales_employee_owners_id' => 'أوبريشن المالك', 'channel' => 'قناة التواصل', 'body' => 'التحديث', 'next_follow_up_date' => 'المتابعة الجاية', 'sales_employee_leads_id' => 'مبيعات المهتمين',
         'lead_code' => 'كود المهتم', 'applicant_type' => 'صفة المتقدم', 'budget' => 'الميزانية', 'offered_price' => 'السعر المعروض', 'price_category' => 'فئة السعر',
@@ -93,7 +94,7 @@ class AuditTrail
         'department_id' => ['Department', 'name'], 'contract_type_id' => ['ContractType', 'name'], 'shift_id' => ['Shift', 'name'], 'leave_type_id' => ['LeaveType', 'name'],
         'lead_id' => ['Lead', 'lead_code'], 'property_id' => ['Property', 'property_code'],
         'employee_id' => ['Employee', 'full_name'], 'operation_employee_id' => ['Employee', 'full_name'], 'broker_employee_id' => ['Employee', 'full_name'],
-        'assigned_employee_id' => ['Employee', 'full_name'], 'sales_employee_owners_id' => ['Employee', 'full_name'], 'sales_employee_leads_id' => ['Employee', 'full_name'],
+        'assigned_employee_id' => ['Employee', 'full_name'], 'sales_employee_owners_id' => ['Employee', 'full_name'], 'sales_employee_leads_id' => ['Employee', 'full_name'], 'sales_specialist_id' => ['Employee', 'full_name'],
         'manager_id' => ['Employee', 'full_name'], 'hr_employee_id' => ['Employee', 'full_name'], 'approved_by' => ['Employee', 'full_name'],
     ];
 

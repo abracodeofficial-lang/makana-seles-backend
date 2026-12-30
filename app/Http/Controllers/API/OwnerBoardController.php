@@ -116,6 +116,9 @@ class OwnerBoardController extends BaseController
                 'type'            => $o->type,
                 'phone'           => $o->phone,
                 'whatsapp'        => $o->whatsapp,
+                'sale_stage'        => $o->sale_stage,
+                'sale_stage_detail' => $o->sale_stage_detail,
+                'request_status'    => $o->request_status,
                 'employee'        => $o->salesEmployeeOwners?->only(['id', 'full_name']),
                 'follow_up_date'  => $f,
                 'follow_up_state' => $this->followState($f),
@@ -143,7 +146,7 @@ class OwnerBoardController extends BaseController
             'properties' => fn($q) => $q->select(self::PROPERTY_COLUMNS)->with('propertyType:id,name')]);
         $f = $o->follow_up_date?->toDateString();
 
-        return $this->success($o->only(['id', 'owner_code', 'name', 'type', 'phone', 'whatsapp', 'address', 'exclusive_status', 'group', 'notes']) + [
+        return $this->success($o->only(['id', 'owner_code', 'name', 'type', 'phone', 'whatsapp', 'address', 'exclusive_status', 'group', 'notes', 'sale_stage', 'sale_stage_detail', 'request_status']) + [
             'city'            => $o->city?->name,
             'employee'        => $o->salesEmployeeOwners?->only(['id', 'full_name']),
             'follow_up_date'  => $f,
@@ -154,6 +157,19 @@ class OwnerBoardController extends BaseController
                 'next_follow_up_date' => $u->next_follow_up_date?->toDateString(), 'created_at' => $u->created_at,
             ]),
         ]);
+    }
+
+    // PATCH /api/owner-board/{id}/journey — رحلة البيع وحالة الطلب للموظف على ملاكه
+    public function journey(Request $request, int $id): JsonResponse
+    {
+        $owner = $this->findOwner($request, $id);
+        $data  = $request->validate([
+            'sale_stage'        => ['required_without:request_status', \Illuminate\Validation\Rule::in(array_keys(Owner::STAGES))],
+            'sale_stage_detail' => ['nullable', \Illuminate\Validation\Rule::in(array_merge(...array_values(Owner::STAGES)))],
+            'request_status'    => ['required_without:sale_stage', \Illuminate\Validation\Rule::in(Owner::STATUSES)],
+        ]);
+        $owner->update($data);
+        return $this->success(null, 'تم الحفظ');
     }
 
     // POST /api/owner-board/{id}/updates — تسجيل تواصل + موعد المتابعة الجاية (فاضي = ما في متابعة)

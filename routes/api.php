@@ -102,6 +102,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\SpecialistScope::class, 
         Route::delete('team/{id}',   'removeMember')->whereNumber('id');
         Route::get('{id}',           'show')->whereNumber('id');
         Route::post('{id}/updates',  'addUpdate')->whereNumber('id');
+        Route::patch('{id}/journey', 'journey')->whereNumber('id');
     });
 
     // موديول النشر (الفحص بالـ Gates بالكنترولر)

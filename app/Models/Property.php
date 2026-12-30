@@ -169,6 +169,12 @@ class Property extends Model
             if ((float) $prop->rating_overall >= self::OPPORTUNITY_RATING) $prop->is_opportunity = true;
             if ($prop->isDirty('marketing_agreement')) $prop->has_brokerage_contract = $prop->marketing_agreement === 'عقد وساطة';
         });
+        static::saved(function (Property $prop) {
+            $agreementSet = $prop->marketing_agreement && $prop->wasChanged('marketing_agreement');
+            if ($prop->owner_id && ($prop->wasRecentlyCreated || $prop->wasChanged('owner_id') || $agreementSet)) {
+                Owner::find($prop->owner_id)?->propertyAdded($prop->marketing_agreement);
+            }
+        });
         static::updated(function (Property $prop) {
             app(\App\Services\Publishing\PublicationService::class)->propertyChanged($prop);
         });

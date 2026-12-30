@@ -92,7 +92,9 @@ class LeadRequestController extends BaseController
                     'follow_up_state'    => !$f ? null : ($f === $today ? 'اليوم' : ($f < $today ? 'متأخر' : 'قادم')),
                     'created_at'         => $r->created_at,
                 ];
-            });
+            })
+            // نفس التاريخ الظاهر بالجدول: إضافة المهتم، الأحدث أول
+            ->sortByDesc(fn($r) => $r['lead']->created_at)->values();
 
         return response()->json(['status' => true, 'role' => $role, 'data' => $rows]);
     }

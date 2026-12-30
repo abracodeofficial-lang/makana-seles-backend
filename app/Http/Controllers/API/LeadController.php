@@ -167,11 +167,35 @@ class LeadController extends BaseController
         return $this->success($lead);
     }
 
-    private const TRIAL_DATE_MESSAGES = [
+    private const ADDED_DATE_MESSAGES = [
+        'added_date.before_or_equal' => 'تاريخ الإضافة ما بيصير بعد اليوم', 'added_date.*' => 'تاريخ الإضافة مش صحيح',
     ];
+    private function addedDateRule(): array
+    {
+        return ['nullable', 'date_format:Y-m-d', 'after:2000-01-01', 'before_or_equal:' . now(config('app.business_timezone'))->toDateString()];
+    }
+
+    // تاريخ الإضافة اللي بيكتبه الموظف (حقل "تاريخ الإضافة التجريبي" رجع): بيظهر بكل الجداول والأرقام. فاضي أو نفس اليوم = بدون تغيير
+    private function setAddedDate(Lead $lead, ?string $date): void
+    {
+        if (!$date || $lead->created_at?->copy()->setTimezone(config('app.business_timezone'))->toDateString() === $date) return;
+        $lead->forceFill([
+            'legacy_created_at' => $lead->legacy_created_at ?? $lead->created_at, // وقت التسجيل الأصلي محفوظ
+            'trial_added_date'  => $date,
+            'created_at'        => $date . ' 09:00:00', // الظهر بالرياض: نفس اليوم بالتوقيتين
+        ])->save();
+    }
+
+    // المدير، أو اللي معه هالصلاحية على المهتمين
+    private function mustBeAllowed(Request $request, string $action): void
+    {
+        $u = $request->user();
+        abort_unless($u->isAdmin() || $u->hasPermission('leads', 'approve') || $u->hasPermission('leads', $action), 403, 'ما عندك صلاحية');
+    }
 
     public function store(Request $request): JsonResponse
     {
+        $this->mustBeAllowed($request, 'add');
         $data = $request->validate([
             'name'                  => 'nullable|string|max:255',
             'phone'                 => 'required|string|max:20',
@@ -195,18 +219,20 @@ class LeadController extends BaseController
             'request_status'        => 'nullable|in:مفتوح,مغلق',
             'update_status'         => ['required', \Illuminate\Validation\Rule::in(\App\Models\InterestLevel::allowed())],
             'update_date'           => 'nullable|date',
+            'added_date'            => $this->addedDateRule(),
             'property_ids'          => 'required|array|min:1',
             'property_ids.*'        => 'integer|exists:properties,id',
-        ], self::TRIAL_DATE_MESSAGES + [
+        ], self::ADDED_DATE_MESSAGES + [
             'follow_up_date.required_with'   => 'حدد موعد المتابعة الجاية',
             'operation_employee_id.required' => 'اختار موظف الأوبريشن',
             'update_status.required'         => 'اختار درجة الاهتمام',
             'property_ids.required'          => 'كود العقار إلزامي: اختار العقار أو أضف عقار جديد',
         ]);
         $data['created_by'] = $request->user()->id;
-        unset($data['property_ids']);
+        unset($data['property_ids'], $data['added_date']);
         $lead = $this->phoneLock(fn() => DB::transaction(function () use ($data, $request) {
             $lead = Lead::create($data);
+            $this->setAddedDate($lead, $request->input('added_date'));
             $this->syncProperties($lead, $request->input('property_ids') ?? []);
             LeadRequestService::ensureRequests($lead);
             // أول تحديث بيتسجل على أول طلب باسم اللي أضاف المهتم
@@ -241,14 +267,16 @@ class LeadController extends BaseController
             'update_status'  => ['nullable', \Illuminate\Validation\Rule::in(\App\Models\InterestLevel::allowed(Lead::whereKey($id)->value('update_status')))],
             'update_date'    => 'nullable|date',
             'follow_up_date' => 'nullable|date',
+            'added_date'     => $this->addedDateRule(),
             'property_ids'   => 'nullable|array',
             'property_ids.*' => 'integer|exists:properties,id',
-        ], self::TRIAL_DATE_MESSAGES);
+        ], self::ADDED_DATE_MESSAGES);
         // الحالة والمتابعة والتحديثات والأخصائي صاروا على مستوى الطلب (سجل التحديثات) — ما بينعدّلوا من هون
         // والأوبريشن بيغيره المدير بس من الطلب نفسه
-        $changes = $request->except(['lead_code', 'created_by', 'property_ids', 'update_notes', 'update_date', 'follow_up_date',
+        $changes = $request->except(['added_date', 'lead_code', 'created_by', 'property_ids', 'update_notes', 'update_date', 'follow_up_date',
             'request_status', 'operation_status', 'operation_employee_id', 'specialist_stage', 'agreed_amount', 'broker_employee_id', 'assigned_to_specialist_at']);
         $request->has('phone') ? $this->phoneLock(fn() => $lead->update($changes)) : $lead->update($changes);
+        $this->setAddedDate($lead, $request->input('added_date'));
         if ($request->has('property_ids')) {
             // المهتمين القدامى بدون عقار بيضلوا يتعدلوا، بس اللي عليه عقار ما بيصير بدون
             if (!$request->input('property_ids') && $lead->properties()->exists()) return $this->error('كود العقار إلزامي، ضيف عقار بدل اللي شلته', 422);
@@ -379,8 +407,9 @@ class LeadController extends BaseController
         return $this->success($items);
     }
 
-    public function destroy(int $id): JsonResponse
+    public function destroy(Request $request, int $id): JsonResponse
     {
+        $this->mustBeAllowed($request, 'delete');
         Lead::findOrFail($id)->delete();
         return $this->success(null, 'تم حذف المهتم');
     }

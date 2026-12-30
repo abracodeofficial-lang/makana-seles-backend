@@ -100,8 +100,8 @@ class OwnerBoardController extends BaseController
             ->when($who === 'none', fn($q) => $q->where(fn($w) => $w->whereNull('sales_employee_owners_id')
                 ->orWhereNotIn('sales_employee_owners_id', $this->members()->pluck('id'))))
             ->when($who && $who !== 'none', fn($q) => $q->where('sales_employee_owners_id', $who))
-            ->with(['salesEmployeeOwners:id,full_name',
-                'properties' => fn($q) => $q->select(self::PROPERTY_COLUMNS)->with('propertyType:id,name')])
+            ->with(['salesEmployeeOwners:id,full_name', 'propertyType:id,name', 'neighborhood:id,name',
+                'properties' => fn($q) => $q->select([...self::PROPERTY_COLUMNS, 'neighborhood_id'])->with(['propertyType:id,name', 'neighborhood:id,name'])])
             ->latest()->latest('id')->get();
 
         // آخر تواصل لكل مالك
@@ -111,7 +111,14 @@ class OwnerBoardController extends BaseController
         $rows = $owners->map(function (Owner $o) use ($last) {
             $u = $last[$o->id] ?? null;
             $f = $o->follow_up_date?->toDateString();
+            $from = fn(callable $get) => $o->properties->map($get)->filter()->unique()->take(2)->implode('، ') ?: null;
             return [
+                // للعرض: من المالك نفسه، والفاضي من عقاراته المضافة
+                'facts' => [
+                    'property_type'  => $o->propertyType?->name ?? $from(fn($p) => $p->propertyType?->name),
+                    'neighborhood'   => $o->neighborhood?->name ?? $from(fn($p) => $p->neighborhood?->name),
+                    'price_category' => $o->price_category ?? $from(fn($p) => PriceCategories::forProperty($p)),
+                ],
                 'id'              => $o->id,
                 'owner_code'      => $o->owner_code,
                 'name'            => $o->name,

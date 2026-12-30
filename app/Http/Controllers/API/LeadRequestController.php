@@ -134,10 +134,19 @@ class LeadRequestController extends BaseController
         return response()->json(['status' => true, 'role' => $role, 'data' => $rows]);
     }
 
-    // PATCH /api/lead-requests/visits/{id} — { status } تأكيد/تمت/لم تتم/إلغاء، أو { sent: booking } انبعت الحجز للعميل
+    // PATCH /api/lead-requests/visits/{id} — { status } تأكيد/تمت/لم تتم/إلغاء، أو { sent: booking } انبعت الحجز للعميل، أو { visit_date, visit_time } تغيير الموعد
     public function visitStatus(Request $request, int $id): JsonResponse
     {
-        $data = $request->validate(['status' => 'required_without:sent|in:مجدولة,مؤكدة,تمت,ملغية,لم تتم', 'sent' => 'nullable|in:booking']);
+        $data = $request->validate([
+            'status'     => 'required_without_all:sent,visit_date|in:مجدولة,مؤكدة,تمت,ملغية,لم تتم',
+            'sent'       => 'nullable|in:booking',
+            'visit_date' => 'nullable|date_format:Y-m-d|after_or_equal:' . now(config('app.business_timezone'))->toDateString(),
+            'visit_time' => 'nullable|date_format:H:i',
+        ], [
+            'visit_date.after_or_equal' => 'تاريخ الزيارة لازم يكون اليوم أو بعده',
+            'visit_date.date_format'    => 'تاريخ الزيارة مش صحيح',
+            'visit_time.date_format'    => 'وقت الزيارة مش صحيح',
+        ]);
         $user = $request->user();
         $visit = Visit::with('lead')->findOrFail($id);
         $mine = $user->isAdmin() || $user->hasPermission('leads', 'approve') || (int) $visit->assigned_employee_id === (int) $user->id
@@ -156,6 +165,25 @@ class LeadRequestController extends BaseController
             $visit->update(['booking_sent_at' => now()]);
             $log("إرسال حجز الزيارة ({$visit->when}) للعميل على واتساب");
             return $this->success(null, DB::transaction(fn() => Svc::visitBooked($visit)) ? $moved : 'انحفظ بسجل الطلب');
+        }
+        if (!empty($data['visit_date'])) {
+            if (in_array($visit->status, ['تمت', 'ملغية'], true)) return $this->error('الزيارة ' . ($visit->status === 'تمت' ? 'تمت' : 'ملغية') . '، ما بيتغير موعدها', 422);
+            $old  = $visit->when;
+            $sent = (bool) $visit->booking_sent_at;
+            $visit->visit_date = $data['visit_date'];
+            if ($request->has('visit_time')) $visit->visit_time = $data['visit_time'] ?? null;
+            if ($visit->when === $old) return $this->success(null, 'الموعد نفسه، ما تغيّر شي');
+
+            DB::transaction(function () use ($visit, $old, $log) {
+                // ما تمت وتحدد لها موعد جديد: بترجع مجدولة. والحجز اللي انبعت كان بالموعد القديم فلازم ينبعت من جديد
+                if ($visit->status === 'لم تتم') $visit->fill(['status' => 'مجدولة', 'result_by_id' => null, 'result_at' => null]);
+                $visit->booking_sent_at = null;
+                $visit->save();
+                $log("تغيير موعد الزيارة من {$old} إلى {$visit->when}");
+                $latest = Visit::where('lead_id', $visit->lead_id)->max('id');
+                if ($visit->lead && (int) $latest === (int) $visit->id) $visit->lead->update(['visit_date' => $visit->visit_date->toDateString(), 'visit_status' => $visit->status]);
+            });
+            return $this->success(null, 'تغيّر موعد الزيارة' . ($sent ? '، ابعت الحجز للعميل من جديد' : ''));
         }
         if ($visit->status === $data['status']) return $this->success(null, 'تم تحديث حالة الزيارة');
 

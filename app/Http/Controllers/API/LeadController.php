@@ -168,11 +168,12 @@ class LeadController extends BaseController
     }
 
     private const ADDED_DATE_MESSAGES = [
+        'applicant_type.required' => 'اختار صفة المتقدم', 'source.required' => 'اختار مصدر الطلب', 'added_date.required' => 'تاريخ الإضافة مطلوب',
         'added_date.before_or_equal' => 'تاريخ الإضافة ما بيصير بعد اليوم', 'added_date.*' => 'تاريخ الإضافة مش صحيح',
     ];
     private function addedDateRule(): array
     {
-        return ['nullable', 'date_format:Y-m-d', 'after:2000-01-01', 'before_or_equal:' . now(config('app.business_timezone'))->toDateString()];
+        return ['required', 'date_format:Y-m-d', 'after:2000-01-01', 'before_or_equal:' . now(config('app.business_timezone'))->toDateString()];
     }
 
     // تاريخ الإضافة اللي بيكتبه الموظف (حقل "تاريخ الإضافة التجريبي" رجع): بيظهر بكل الجداول والأرقام. فاضي أو نفس اليوم = بدون تغيير
@@ -267,7 +268,8 @@ class LeadController extends BaseController
             'update_status'  => ['nullable', \Illuminate\Validation\Rule::in(\App\Models\InterestLevel::allowed(Lead::whereKey($id)->value('update_status')))],
             'update_date'    => 'nullable|date',
             'follow_up_date' => 'nullable|date',
-            'added_date'     => $this->addedDateRule(),
+            'source'         => 'sometimes|required|string',
+            'added_date'     => ['sometimes', ...$this->addedDateRule()],
             'property_ids'   => 'nullable|array',
             'property_ids.*' => 'integer|exists:properties,id',
         ], self::ADDED_DATE_MESSAGES);

@@ -76,6 +76,8 @@ class OwnerBoardController extends BaseController
             'property_type_id'    => $p->property_type_id,
             'property_type'       => $p->propertyType?->name,
             'direction'           => $p->direction,
+            'marketing_type_id'   => $p->marketing_type_id,
+            'location_category'   => $p->location_category,
             'price'               => (float) $p->listed_price,
             'price_label'         => PriceCategories::forProperty($p),
             'status'              => $p->status,
@@ -84,7 +86,7 @@ class OwnerBoardController extends BaseController
         ];
     }
 
-    private const PROPERTY_COLUMNS = ['id', 'owner_id', 'name', 'property_code', 'property_type_id', 'direction',
+    private const PROPERTY_COLUMNS = ['id', 'owner_id', 'name', 'property_code', 'property_type_id', 'direction', 'marketing_type_id', 'location_category',
         'listed_price', 'price_category', 'total_area', 'status', 'marketing_agreement', 'workflow_status'];
 
     // GET /api/owner-board?employee_id= (للمدير: فاضي = الكل، none = بدون موظف)
@@ -119,6 +121,11 @@ class OwnerBoardController extends BaseController
                 'sale_stage'        => $o->sale_stage,
                 'sale_stage_detail' => $o->sale_stage_detail,
                 'request_status'    => $o->request_status,
+                // للفلاتر: قيمة المالك، والفاضي بينأخذ من عقاراته
+                'property_type_id'  => $o->property_type_id,
+                'marketing_type_id' => $o->marketing_type_id,
+                'location_category' => $o->location_category,
+                'price_category'    => $o->price_category,
                 'employee'        => $o->salesEmployeeOwners?->only(['id', 'full_name']),
                 'follow_up_date'  => $f,
                 'follow_up_state' => $this->followState($f),

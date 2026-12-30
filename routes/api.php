@@ -175,6 +175,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\SpecialistScope::class, 
         Route::get('phone-check',              [LeadController::class, 'phoneCheck']);
         Route::get('property-lookup',          [LeadController::class, 'propertyLookup']);
         Route::get('property-suggest',         [LeadController::class, 'propertySuggest']);
+        Route::post('property',                [LeadController::class, 'propertyStore']);
         Route::get('{id}',                     [LeadController::class, 'show']);
         Route::put('{id}',                     [LeadController::class, 'update']);
         Route::delete('{id}',                  [LeadController::class, 'destroy']);

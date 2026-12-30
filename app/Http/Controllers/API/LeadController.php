@@ -5,6 +5,7 @@ namespace App\Http\Controllers\API;
 use App\Services\LeadRequestService;
 use Illuminate\Support\Facades\DB;
 use App\Models\{Lead, LeadRequestUpdate, NotificationLog, Employee, Owner, Property, PropertyType, OperationPropertyTypeAssignment};
+use App\Support\PropertyCode;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -328,6 +329,42 @@ class LeadController extends BaseController
         if (!$property) return $this->error('ما في عقار بهاد الكود', 404);
 
         return $this->success($property);
+    }
+
+    // POST /api/leads/property — { code, property_type_id }: المهتم سأل عن عقار كوده مش موجود بالنظام.
+    // بينحفظ بقسم العقارات بالكود والنوع بس، وما بينبعت للمراجعة ولا بينتشر قبل ما تكتمل بياناته
+    public function propertyStore(Request $request): JsonResponse
+    {
+        $u = $request->user();
+        abort_unless($u->isAdmin() || $u->hasPermission('leads', 'add') || $u->hasPermission('leads', 'edit'), 403);
+        $code = mb_strtoupper(preg_replace('/\s+/u', '', (string) $request->input('code')));
+        $request->merge(['code' => $code])->validate([
+            'code'             => ['required', 'regex:/^F?[1-7]\d{3}$/'],
+            'property_type_id' => 'required|exists:property_types,id',
+        ], [
+            'code.required'             => 'اكتب كود العقار',
+            'code.regex'                => 'كود العقار لازم يكون 4 أرقام، وقبلها F إذا اتفاق مرن',
+            'property_type_id.required' => 'اختار نوع العقار',
+            'property_type_id.exists'   => 'اختار نوع العقار',
+        ]);
+
+        return PropertyCode::locked(function () use ($code, $request, $u) {
+            // نفس الرقم مع F أو بدونها = نفس العقار
+            $digits = ltrim($code, 'F');
+            $taken  = Property::withTrashed()->whereIn('property_code', [$digits, 'F' . $digits])->first(['id', 'property_code', 'deleted_at']);
+            if ($taken) return $this->error($taken->deleted_at ? "الكود {$taken->property_code} لعقار محذوف، اكتب كود تاني" : "الكود {$taken->property_code} موجود، اختاره من القائمة", 422);
+
+            $property = Property::create([
+                'property_code'       => $code,
+                'name'                => \App\Models\PropertyType::find($request->integer('property_type_id'))->name . ' للبيع',
+                'property_type_id'    => $request->integer('property_type_id'),
+                'marketing_agreement' => $code[0] === 'F' ? PropertyCode::FLEXIBLE : null,
+                'status'              => 'متاح',
+                'created_by'          => $u->id,
+            ]);
+            return $this->success(Property::with(['propertyType:id,name', 'city:id,name', 'neighborhood:id,name'])
+                ->find($property->id, ['id', 'property_code', 'property_type_id', 'city_id', 'neighborhood_id', 'listed_price']), 'انضاف العقار لقسم العقارات', 201);
+        });
     }
 
     // GET /api/leads/property-suggest?q=7 — اقتراحات أثناء الكتابة (اللي بيبلّش فيها الكود أول)
